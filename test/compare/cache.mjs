@@ -161,6 +161,10 @@ function syntheticLines(n, t0 = Date.parse('2026-10-10T10:00:00Z')) {
     }
     if (i % 11 === 5) lines.push({ type: 'system', subtype: 'compact_boundary', timestamp: ts(i), compactMetadata: { postTokens: 1000 * i } });
     if (i % 13 === 6) lines.push({ type: 'queue-operation', operation: 'enqueue', timestamp: ts(i), content: `<tool-use-id>toolu_${i - 2}</tool-use-id><task-id>k${i}</task-id>` });
+    if (i % 20 === 17) {
+      lines.push({ type: 'user', timestamp: ts(i), origin: { kind: 'task-notification' },
+        message: { role: 'user', content: `<task-notification><tool-use-id>toolu_${i - 1}</tool-use-id><task-id>k${i}</task-id></task-notification>` } });
+    }
     if (i % 17 === 3) lines.push({ type: 'user', timestamp: ts(i), message: { content: `<local-command-stdout>Set effort level to ${i % 2 ? 'ultracode' : 'max'} (x)` } });
     if (i % 6 === 1) lines.push({ type: 'assistant', timestamp: ts(i), message: { usage: { input_tokens: 5, output_tokens: 5 } } });
     if (i % 5 === 3) lines.push({ type: 'last-prompt', lastPrompt: `p ${i}` });

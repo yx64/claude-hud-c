@@ -616,10 +616,12 @@ static void on_line(Parser *s, jv e, double now) {
         r->context_tokens = jis_num(post) && isfinite(d) && d >= 0 ? trunc(d) : 0;
     }
     // A background agent's tool_result lands at launch; its completion is this enqueue, or (forked and
-    // resumed sessions) a queued_command attachment carrying the same notice.
+    // resumed sessions) a queued_command attachment or the task-notification user turn carrying the same
+    // notice. A fork can keep only that user turn.
     jv notice = nullptr;
     if (jstr_eq(type, "queue-operation") && jstr_eq(jget(e, "operation"), "enqueue")) notice = jget(e, "content");
     else if (jstr_eq(type, "attachment") && jstr_eq(jget(jget(e, "attachment"), "type"), "queued_command")) notice = jget(jget(e, "attachment"), "prompt");
+    else if (jstr_eq(type, "user") && jstr_eq(jget(jget(e, "origin"), "kind"), "task-notification")) notice = content;
     if (jis_str(notice) && !isnan(at)) {
         const char *c = yyjson_get_str(notice), *task, *tool;
         size_t n = yyjson_get_len(notice), taskn, tooln;

@@ -123,11 +123,16 @@ function entry() {
   } else if (r < 0.8) {
     Object.assign(e, { type: 'system', subtype: 'compact_boundary', compactMetadata: { postTokens: pick([int(0, 90000), -1, 'x', 1.5]) } });
   } else if (r < 0.85 && ids.length) {
-    // A completion notice, from either carrier, with the tool use id or the agent id alone.
+    // A completion notice, from any of its carriers, with the tool use id or the agent id alone.
     const notice = pick([`<task-id>t${int(1, 9)}</task-id><tool-use-id>${pick(ids)}</tool-use-id>`, `<task-id>${someAgentId()}</task-id>`,
       `<tool-use-id>${pick(ids)}</tool-use-id>`, `<task-id></task-id><tool-use-id>${pick(ids)}</tool-use-id>`, pick(TEXT)]);
-    if (chance(0.5)) Object.assign(e, { type: 'queue-operation', operation: 'enqueue', content: notice });
-    else Object.assign(e, { type: 'attachment', attachment: { type: 'queued_command', prompt: chance(0.95) ? notice : 5 } });
+    const carrier = rnd();
+    if (carrier < 0.4) Object.assign(e, { type: 'queue-operation', operation: 'enqueue', content: notice });
+    else if (carrier < 0.7) Object.assign(e, { type: 'attachment', attachment: { type: 'queued_command', prompt: chance(0.95) ? notice : 5 } });
+    else {
+      Object.assign(e, { type: 'user', message: { role: 'user', content: chance(0.85) ? notice : [{ type: 'text', text: notice }] } });
+      if (chance(0.95)) e.origin = pick([{ kind: 'task-notification' }, { kind: 'task-notification' }, { kind: 'human' }, null, 'task-notification', {}]);
+    }
   } else if (r < 0.9) {
     Object.assign(e, { type: 'attachment', attachment: { type: pick(['ultra_effort_enter', 'ultra_effort_exit', 'other']) } });
   } else {
