@@ -108,6 +108,8 @@ typedef struct { int y, mo, d, h, mi, s; } ltime;
 double parse_date(us s);  // ISO 8601 as V8 reads it; anything else is unsupported
 double date_from_json(jv v);  // new Date(value)
 us iso_string(double ms);     // Date.prototype.toISOString
+double local_ms(double t);    // Date's LocalTime(t): the local wall clock, as milliseconds since the epoch
+double utc_of_local(double t);  // Date's UTC(t), the inverse
 
 us sanitize_display(us s);    // utils/sanitize.js sanitizeDisplayText
 int32_t grapheme_end(us s, int32_t i);  // where the grapheme starting at i ends, as Intl.Segmenter splits

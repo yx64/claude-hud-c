@@ -225,6 +225,7 @@ static const char *const MODEL_SOURCES[] = {"auto", "stdin", "transcript"};
 static const char *const TIME_FORMATS[] = {"relative", "absolute", "both", "elapsed", "elapsedAndAbsolute"};
 static const char *const HOUR_CYCLES[] = {"auto", "h11", "h12", "h23", "h24"};
 static const char *const POSITIONS[] = {"first", "last"};
+static const char *const WEEKLY_COST_PERIODS[] = {"quota", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"};
 
 // ---- configProblems: each key a file sets whose value a rule would ignore or change ----
 
@@ -249,7 +250,8 @@ static const Key KEYS[] = {
     K("display", "showAddedDirs", R_BOOL), ONE("display", "addedDirsLayout", INLINE_LINE), K("display", "showContextBar", R_BOOL),
     ONE("display", "contextValue", CONTEXT_VALUES), K("display", "showConfigCounts", R_BOOL), K("display", "showCost", R_BOOL),
     K("display", "showRoutedCost", R_BOOL), K("display", "showDailyCost", R_BOOL), K("display", "showWeeklyCost", R_BOOL),
-    K("display", "showDuration", R_BOOL), K("display", "showSpeed", R_BOOL), K("display", "showTokenBreakdown", R_BOOL),
+    ONE("display", "weeklyCostPeriod", WEEKLY_COST_PERIODS), K("display", "showDuration", R_BOOL), K("display", "showSpeed", R_BOOL),
+    K("display", "showTokenBreakdown", R_BOOL),
     K("display", "showUsage", R_BOOL), ONE("display", "usageValue", USAGE_VALUES), K("display", "usageBarEnabled", R_BOOL),
     K("display", "showResetLabel", R_BOOL), K("display", "usageCompact", R_BOOL), K("display", "showModelScopedUsage", R_BOOL),
     K("display", "usagePace", R_BOOL), K("display", "showTools", R_BOOL), K("display", "showSkills", R_BOOL),
@@ -513,6 +515,8 @@ void load_config(Config *c, us claude_dir, us home) {
     B(show_routed_cost, "showRoutedCost", false);
     B(show_daily_cost, "showDailyCost", false);
     B(show_weekly_cost, "showWeeklyCost", false);
+    int period = ONE_OF(get(display, "weeklyCostPeriod"), WEEKLY_COST_PERIODS, 0);
+    d->weekly_cost_day = period ? period % 7 : -1;
     B(show_duration, "showDuration", false);
     B(show_speed, "showSpeed", false);
     B(show_token_breakdown, "showTokenBreakdown", true);

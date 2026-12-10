@@ -88,6 +88,7 @@ typedef struct {
         bool show_model, show_project, show_launch_dir, show_added_dirs, added_dirs_line, show_context_bar;
         int context_value;
         bool show_config_counts, show_cost, show_routed_cost, show_daily_cost, show_weekly_cost, show_duration, show_speed;
+        int weekly_cost_day;  // Date#getDay's number of the day a calendar week starts on; -1, the quota window
         bool show_token_breakdown, show_usage, usage_remaining, usage_bar, show_reset_label, usage_compact, show_model_scoped, usage_pace;
         bool show_tools, show_skills, show_mcp, show_agents, show_todos, show_session_name, show_auth, show_auth_user,
             auth_user_full_email;

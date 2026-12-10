@@ -839,3 +839,24 @@ us iso_string(double ms) {
     sb_ch(&b, 'Z');
     return sb_done(&b);
 }
+
+double local_ms(double t) {
+    ltime lt;
+    if (!local_time(t, &lt)) {
+        UNSUPPORTED("unrepresentable time");
+        return NAN;
+    }
+    return (double)days_from_civil(lt.y, lt.mo, lt.d) * 86400000.0 + lt.h * 3600000.0 + lt.mi * 60000.0 + lt.s * 1000.0 +
+           (t - floor(t / 1000) * 1000);
+}
+
+// A local time that a transition skips or repeats takes the offset in force before the transition,
+// as V8 does. Transitions are taken to be more than a day apart.
+double utc_of_local(double t) {
+    const double DAY = 86400000.0;
+    double before = local_ms(t - DAY) - (t - DAY), after = local_ms(t + DAY) - (t + DAY);
+    double u = t - before;
+    if (local_ms(u) - u == before) return u;
+    double v = t - after;
+    return local_ms(v) - v == after ? v : u;
+}

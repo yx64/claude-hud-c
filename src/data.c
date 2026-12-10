@@ -473,6 +473,16 @@ static bool ledger_lock(us lock) {
     }
 }
 
+// The latest 00:00 local time on `day`, as setHours(0, 0, 0, 0) and then setDate back to that day
+// reach it: by calendar days, not by 24 hours.
+static double calendar_week_start(double now, int day) {
+    const double DAY = 86400000.0;
+    double t = local_ms(utc_of_local(floor(local_ms(now) / DAY) * DAY));
+    double weekday = fmod(floor(t / DAY) + 4, 7);  // day 0 was a Thursday
+    if (weekday < 0) weekday += 7;
+    return utc_of_local(t - fmod(weekday - day + 7, 7) * DAY);
+}
+
 static void update_ledger(Ctx *ctx, us path) {
     const double DAY = 86400000.0, WEEK = 7 * DAY;
     double now = ctx->now;
@@ -533,10 +543,12 @@ static void update_ledger(Ctx *ctx, us path) {
         for (int i = 0; i < n; i++) e[i].baseline = e[i].total;
         changed = true;
     }
-    // Restart the week when the quota window behind the Weekly bar opened after accumulation began.
+    // Restart the week when its window opened after accumulation began: the quota window behind the
+    // Weekly bar, or with weeklyCostPeriod a calendar week from the chosen weekday's midnight.
+    int day = ctx->cfg->d.weekly_cost_day;
     double reset = ctx->has_usage ? ctx->usage.seven_reset : NAN;
-    bool has_window = !isnan(reset);
-    double window_start = reset - WEEK;
+    bool has_window = day >= 0 || !isnan(reset);
+    double window_start = day >= 0 ? calendar_week_start(now, day) : reset - WEEK;
     if (has_window && week_start < window_start) {
         for (int i = 0; i < n; i++) e[i].week_baseline = e[i].total;
         week_start = now, carry = 0;

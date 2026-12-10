@@ -196,6 +196,7 @@ const B = [true, false];
 const DISPLAY = {
   showModel: B, showProject: B, showLaunchDir: B, showAddedDirs: B, addedDirsLayout: ['inline', 'line'], showContextBar: B,
   contextValue: ['percent', 'tokens', 'remaining', 'both'], showConfigCounts: B, showCost: B, showRoutedCost: B, showDailyCost: B, showWeeklyCost: B,
+  weeklyCostPeriod: ['quota', 'monday', 'thursday', 'saturday', 'sunday', 'Monday'],
   showDuration: B, showTokenBreakdown: B, showUsage: B, usageValue: ['percent', 'remaining'], usagePace: B,
   usageBarEnabled: B, showResetLabel: B, usageCompact: B, showModelScopedUsage: B,
   showTools: B, showSkills: B, showMcp: B, toolNameMaxLength: [0, 1, 5, 20, 2.5], toolsMaxVisible: [0, 1, 4, 10], skillsMaxVisible: [0, 1, 4],
