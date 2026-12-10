@@ -1070,31 +1070,23 @@ typedef struct { int key; us text; } KPart;  // key -1: unkeyed, else a SEG_ val
 // Room for every part a line can have: the compact line adds at most 31.
 enum { MAX_PARTS = 48 };
 
-// Unkeyed parts keep their slots, a key's parts stay together, keys missing from the order
-// follow in their original order.
+// The listed keys' parts form one run, in the order's order, at the first keyed slot; everything
+// else (unkeyed parts, unlisted keys) keeps its relative order around it.
 static us order_parts(KPart *parts, int n, us sep) {
-    int keys[SEG_COUNT], nk = 0;
-    for (int i = 0; i < n; i++) {
-        if (parts[i].key < 0) continue;
-        bool seen = false;
-        for (int k = 0; k < nk; k++) seen |= keys[k] == parts[i].key;
-        if (!seen) keys[nk++] = parts[i].key;
-    }
-    int order[SEG_COUNT], no = 0;
-    bool used[SEG_COUNT] = {0};
-    for (int o = 0; o < CF->nplo; o++)
-        for (int k = 0; k < nk; k++)
-            if (keys[k] == CF->plo[o] && !used[keys[k]]) order[no++] = keys[k], used[keys[k]] = true;
-    for (int k = 0; k < nk; k++)
-        if (!used[keys[k]]) order[no++] = keys[k], used[keys[k]] = true;
-    us reordered[MAX_PARTS];
-    int nr = 0;
-    for (int o = 0; o < no; o++)
-        for (int i = 0; i < n; i++)
-            if (parts[i].key == order[o]) reordered[nr++] = parts[i].text;
+    int first = 0;
+    while (first < n && parts[first].key < 0) first++;
     us result[MAX_PARTS];
-    for (int i = 0, k = 0; i < n; i++) result[i] = parts[i].key >= 0 ? reordered[k++] : parts[i].text;
-    return join(result, n, sep);
+    int nr = 0;
+    for (int i = 0; i < first; i++) result[nr++] = parts[i].text;
+    bool listed[SEG_COUNT] = {0};
+    for (int o = 0; o < CF->nplo; o++) {
+        listed[CF->plo[o]] = true;
+        for (int i = first; i < n; i++)
+            if (parts[i].key == CF->plo[o]) result[nr++] = parts[i].text;
+    }
+    for (int i = first; i < n; i++)
+        if (parts[i].key < 0 || !listed[parts[i].key]) result[nr++] = parts[i].text;
+    return join(result, nr, sep);
 }
 
 // ---- render/time.js ----
