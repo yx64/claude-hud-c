@@ -227,9 +227,8 @@ us us_lower(us s) {
     return sb_done(&b);
 }
 
-// Eight bytes a step in four lanes of their own, so that the four multiplications of a step do not wait on one
-// another: FNV-1a, a byte a step, each waiting on the last, took a twentieth of a refresh that resumes. Each step
-// is a bijection of its lane, so bytes that differ in one word always change the hash.
+// Four independent lanes, so a step's multiplications do not wait on one another. Each step is a bijection of
+// its lane, so bytes that differ in one word always change the hash.
 uint64_t hash64(const void *p, size_t n) {
     static const uint64_t K[4] = {0x9E3779B97F4A7C15u, 0xC2B2AE3D27D4EB4Fu, 0x165667B19E3779F9u, 0xD6E8FEB86659FD93u};
     const uint8_t *b = p;

@@ -19,13 +19,13 @@ static us claude_json(Ctx *ctx) {
 
 // ---- .claude.json, reduced and cached ----
 
-// Claude Code keeps feature-flag caches and per-project history in .claude.json, hundreds of KB whose
-// parse outweighed the rest of a refresh's own work, while the config counts and the auth line read
-// only three of its members. The refresh reads a document of just those instead, rebuilt from the file
-// only when the file's bytes changed: under cache_dir(), a cache file holds the reduced document with
-// the hash and size of the bytes it came from. Hashing the file costs a fraction of parsing it, and
-// unlike a modification time a hash of the content cannot miss a rewrite. A refresh that does parse
-// the file reads the reduced document too, so both ways go through the same values.
+// Claude Code keeps feature-flag caches and per-project history in .claude.json, which makes it large,
+// while the config counts and the auth line read only three of its members. The refresh reads a
+// document of just those instead, rebuilt from the file only when the file's size or content hash
+// changed: under cache_dir(), a cache file holds the reduced document with the size and hash of the
+// bytes it came from. Hashing the file costs a fraction of parsing it, and a rewrite that keeps the
+// modification time cannot hide from it. A refresh that does parse the file reads the reduced
+// document too, so both ways go through the same values.
 
 // The members of oauthAccount read_auth looks at; a reader of anything else from .claude.json has to add it to
 // reduce_claude_json.
@@ -135,14 +135,16 @@ static bool hash_file(void *h, uint64_t size, uint64_t *out) {
     return true;
 }
 
-// The start of a cache file, the reduced document following it. Compared whole, so it is zeroed first.
+// The start of a cache file, the reduced document following it. Compared whole with memcmp, so it has no
+// padding: build is a whole number of words, and its bytes after the stamp are zeroed.
 typedef struct {
     uint64_t magic, size, hash;
-    char build[sizeof HUD_BUILD];
+    char build[(sizeof HUD_BUILD + 7) / 8 * 8];
 } CacheHeader;
 
 static const uint64_t CACHE_MAGIC = 0x316e6f736a4c4348;  // "HCLjson1"
 static_assert(offsetof(CacheHeader, build) == 24);  // where test/cache.cmake changes it
+static_assert(sizeof(CacheHeader) == offsetof(CacheHeader, build) + sizeof ((CacheHeader *)nullptr)->build);
 
 static void cache_header(CacheHeader *hd, uint64_t size, uint64_t hash) {
     memset(hd, 0, sizeof *hd);

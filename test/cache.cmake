@@ -482,7 +482,6 @@ if(sel)
   endif()
 endif()
 
-
 # One refresh with the cache under state/ and one with an empty cache directory; passes when they agree, or
 # with <Differ> TRUE, when they differ: the cache file was doctored and has to be what the refresh read. The
 # refresh with the cache has to print <Want> as well, so that a step cannot pass on an empty document.
