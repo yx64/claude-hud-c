@@ -33,6 +33,13 @@ if (mem) {
     if (p === '/proc/meminfo') throw new Error('faked away');
     return statSync(p, ...rest);
   };
+  // On macOS it asks vm_stat for the active and wired pages instead; failing, it falls back the same way.
+  const execFile = cp.execFile;
+  cp.execFile = (file, ...rest) => {
+    if (file !== '/usr/bin/vm_stat') return execFile(file, ...rest);
+    const done = rest.findLast((a) => typeof a === 'function');
+    queueMicrotask(() => done?.(new Error('faked away'), '', ''));
+  };
 }
 
 // Upstream runs its logic in a second node under the permission model, with an environment of its
