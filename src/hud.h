@@ -140,6 +140,8 @@ typedef struct {
     double modified, added, deleted, untracked;
     GitFile *files;
     int nfiles;
+    bool has_cdup;
+    us cdup;  // the work tree's top level relative to the cwd: git's paths start there
     double line_added, line_deleted;
 } VcsStatus;
 

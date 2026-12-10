@@ -247,6 +247,9 @@ VcsStatus *git_status(us cwd, jv repo, bool line_diffs) {
     st->branch_url = github_ref_url(repo, branch);
     if (!st->dirty) return st;
     st->has_file_stats = true;
+    us cdup;
+    if (line_diffs && run_git(git, cwd, (const char *const[]){"rev-parse", "--show-cdup", nullptr}, 1000, &cdup) == RUN_OK)
+        st->has_cdup = true, st->cdup = us_trim(cdup);
     // diff-index, not diff: porcelain diff refreshes stale stat data into .git/index whatever
     // --no-optional-locks says, and a timeout mid-write leaves .git/index.lock behind. -M keeps the
     // rename detection diff turns on by default.

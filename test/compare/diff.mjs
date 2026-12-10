@@ -28,7 +28,8 @@ const realConfig = JSON.parse(fs.readFileSync(path.join(realClaude, 'plugins', '
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
 
 // <w>/proj/.claude is CLAUDE_CONFIG_DIR and <w>/proj a cwd that overlaps it; <w>/other has its own
-// project config; <w>/repo is a git repository with staged, modified, renamed and untracked files.
+// project config; <w>/repo is a git repository with staged, modified, renamed and untracked files, used as
+// the cwd from its top level and from its subdirectory sub.
 function makeSandbox(k) {
   const root = path.join(workDir, `w${k}`);
   const proj = path.join(root, 'proj');
@@ -54,6 +55,7 @@ function makeSandbox(k) {
     fs.writeFileSync(path.join(repo, 'new.txt'), 'x\n');
     git(repo, 'add', 'new.txt');
     fs.writeFileSync(path.join(repo, 'a.txt'), 'one\n2\nthree\nfour\n');
+    fs.writeFileSync(path.join(repo, 'sub', 'd.txt'), 'one\n');
     fs.writeFileSync(path.join(repo, 'untracked file.txt'), 'u\n');
   }
   return { root, proj, cfg, repo: path.join(root, 'repo'), moved: path.join(root, 'moved'), cache: path.join(root, 'hud-cache') };
@@ -161,7 +163,7 @@ const cases = [];
 for (const tp of transcripts) {
   for (let r = 0; r < 8; r++) {
     cases.push({ tp, sv: pick(STDIN_VARIANTS.length), cv: pick(CONFIG_VARIANTS.length), av: pick(AUTH_VARIANTS.length),
-      col: COLUMNS[pick(COLUMNS.length)], off: NOW_OFFSETS[pick(NOW_OFFSETS.length)], mem: MEMORY[pick(MEMORY.length)], repo: pick(2) === 1 });
+      col: COLUMNS[pick(COLUMNS.length)], off: NOW_OFFSETS[pick(NOW_OFFSETS.length)], mem: MEMORY[pick(MEMORY.length)], repo: pick(2) === 1, sub: pick(2) === 1 });
   }
 }
 cases.length = Math.min(cases.length, maxCases);
@@ -184,7 +186,7 @@ async function worker(k) {
     for (const c of groups[next++]) {
       const now = Math.round(lastTimestamp(c.tp) + c.off);
       const sid = path.basename(c.tp, '.jsonl');
-      const cwd = c.repo ? sb.repo : c.sv === 1 ? path.join(sb.root, 'other') : sb.proj;
+      const cwd = c.repo ? (c.sub ? path.join(sb.repo, 'sub') : sb.repo) : c.sv === 1 ? path.join(sb.root, 'other') : sb.proj;
       const input = JSON.stringify(STDIN_VARIANTS[c.sv](c.tp, sid, cwd, now));
       fs.writeFileSync(path.join(sb.cfg, 'plugins', 'claude-hud', 'config.json'), JSON.stringify(CONFIG_VARIANTS[c.cv]));
       fs.writeFileSync(path.join(sb.cfg, '.claude.json'), JSON.stringify(AUTH_VARIANTS[c.av] ?? {}));

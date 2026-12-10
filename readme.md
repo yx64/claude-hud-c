@@ -76,6 +76,10 @@ Deliberate differences: claude-hud runs its logic under node's permission model,
 up front, so a link in a rules directory to a file elsewhere is left out of its rules count; claude-hud-c counts it. A
 config file that is a symbolic link is read, where claude-hud on Linux and macOS refuses to open it and reports it as
 unreadable. Nor does claude-hud-c write claude-hud's `heartbeat.json`, which only claude-hud's `/hud` command reads.
+With `gitStatus.showFileStats` on and the cwd in a subdirectory of the repository, claude-hud links each changed file
+to a path that does not exist, as it takes the file's path within the repository to be relative to the cwd;
+claude-hud-c resolves it from the work tree's top level and leaves a file outside the cwd unlinked, as a fix
+claude-hud has not released yet does. This difference goes once claude-hud releases that fix.
 
 Two additions: the run time of each refresh at the end of the last line, and a parse-state file per transcript (next
 section).

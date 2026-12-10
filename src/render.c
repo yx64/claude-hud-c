@@ -870,10 +870,10 @@ static us vcs_part(bool expanded) {
     return CAT(c_git(st->jj ? US("jj:(") : US("git:(")), join(inner, n, US(" ")), c_git(US(")")), worktree);
 }
 
-// insideCwd: path.resolve(cwd, candidate) when it stays inside cwd
-static bool inside_cwd(us cwd, us candidate, us *out) {
+// insideCwd(cwd, path.join(top, candidate)): path.resolve(cwd, top, candidate) when it stays inside cwd
+static bool inside_cwd(us cwd, us top, us candidate, us *out) {
     us base = path_resolve(cwd);
-    us resolved = path_join(base, candidate);
+    us resolved = path_join(base, top, candidate);
     us lb = path_key(base), lr = path_key(resolved);
     us rel;
     if (us_eq(lb, lr)) rel = US_EMPTY;
@@ -901,7 +901,7 @@ static us git_files_line(void) {
         us (*color)(us) = f->type == TF_ADDED ? green : f->type == TF_DELETED ? red : yellow;
         static const us prefix[] = {[TF_ADDED] = US_INIT("+"), [TF_DELETED] = US_INIT("-"), [TF_MODIFIED] = US_INIT("~")};
         us r;
-        bool in = has_cwd && inside_cwd(cwd, f->full, &r);
+        bool in = has_cwd && st->has_cdup && inside_cwd(cwd, st->cdup, f->full, &r);
         us name = color(sanitize_display(f->basename));
         us entry = CAT(color(prefix[f->type]), in ? hyperlink(file_href(r), name) : name);
         if (f->has_diff) {
