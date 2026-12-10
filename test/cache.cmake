@@ -2,7 +2,8 @@
 # what a full parse prints. At every step the test build, resuming, is compared with the test build
 # compiled without parse state (HUD_C_NO_TRANSCRIPT_STATE), which parses from the start each time.
 # Upstream is not needed: the case groups (run.cmake) hold the full parse to upstream, this group holds
-# resuming to the full parse. Usage:
+# resuming to the full parse. The claude-json section holds the reduced .claude.json kept under the same
+# directory (src/data.c) to a refresh without it in the same way. Usage:
 #   cmake -DGROUP=cache -DBIN=<BuildDir> [-DSTAMP=<File>] [-DRESULT=<File>] -P cache.cmake
 #
 # Sections, each a name for HUD_TEST_ONLY=cache/<Section>:
@@ -27,6 +28,10 @@
 #   compact           more tools, agents and MCP errors than are tracked, so the maps delete entries and a
 #                     save drops them: resuming still prints what a full parse prints, and the state
 #                     stops growing once what is tracked is full
+#   claude-json       a refresh served from the cached .claude.json prints what one with an empty cache
+#                     directory prints, after a rewrite of the same size too; a cache file whose header
+#                     matches is what the refresh reads, while one from another build, cut short or no
+#                     longer JSON is read past
 cmake_minimum_required(VERSION 3.28)
 include(${CMAKE_CURRENT_LIST_DIR}/common.cmake)
 
@@ -475,6 +480,94 @@ if(sel)
   else()
     hud_pass("compact/size")
   endif()
+endif()
+
+
+# One refresh with the cache under state/ and one with an empty cache directory; passes when they agree, or
+# with <Differ> TRUE, when they differ: the cache file was doctored and has to be what the refresh read. The
+# refresh with the cache has to print <Want> as well, so that a step cannot pass on an empty document.
+function(cj_check label differ want)
+  file(REMOVE_RECURSE ${dir}/fresh)
+  foreach(side "cached;${dir}/state" "fresh;${dir}/fresh")
+    list(GET side 0 s)
+    list(GET side 1 cache)
+    file(TO_NATIVE_PATH "${cache}" cache)
+    set(ENV{HUD_CACHE_DIR} "${cache}")
+    execute_process(COMMAND ${hud_test} INPUT_FILE ${dir}/stdin.json OUTPUT_FILE ${dir}/${s}.out ERROR_VARIABLE err_${s}
+                    RESULT_VARIABLE code_${s} WORKING_DIRECTORY ${dir}/proj TIMEOUT ${HUD_RUN_TIMEOUT})
+    string(STRIP "${err_${s}}" err_${s})
+  endforeach()
+  file(TO_NATIVE_PATH "${dir}/state" cache)
+  set(ENV{HUD_CACHE_DIR} "${cache}")
+  file(GLOB kept ${dir}/state/claude-json-*.bin)
+  list(LENGTH kept nkept)
+  execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${dir}/cached.out ${dir}/fresh.out RESULT_VARIABLE differs)
+  file(READ ${dir}/cached.out cached_text)
+  if(code_cached EQUAL 3 AND err_cached MATCHES "locale or time zone not reproduced")
+    hud_skip(${label} "the system locale or time zone is one the test build does not reproduce")
+  elseif(NOT code_cached EQUAL 0 OR NOT code_fresh EQUAL 0)
+    hud_fail(${label} "exit ${code_cached} with the cache, ${code_fresh} without" "\n     ${err_cached}${err_fresh}")
+  elseif(NOT nkept EQUAL 1)
+    hud_fail(${label} "${nkept} cache files under state/ instead of one")
+  elseif(NOT cached_text MATCHES "${want}")
+    hud_fail(${label} "no \"${want}\" in what the refresh with the cache printed")
+  elseif(differ AND NOT differs)
+    hud_fail(${label} "the doctored cache file was not what the refresh read")
+  elseif(NOT differ AND differs)
+    hud_canon(${dir}/fresh.out ${dir}/fresh.canonical p)
+    hud_canon(${dir}/cached.out ${dir}/cached.canonical p)
+    file(READ ${dir}/fresh.canonical a)
+    file(READ ${dir}/cached.canonical b)
+    hud_first_diff("${a}" "${b}" d)
+    string(REPLACE "expected" "no cache" d "${d}")
+    string(REPLACE "actual  " "cached  " d "${d}")
+    hud_fail(${label} "the cache prints otherwise than reading the file" "${d}")
+  else()
+    hud_pass(${label})
+  endif()
+endfunction()
+
+# Where <Text> starts in <File>, in bytes, into <Out>.
+function(byte_offset file text out)
+  file(READ ${file} h HEX)
+  string(HEX "${text}" x)
+  string(FIND "${h}" "${x}" at)
+  math(EXPR odd "${at} % 2")
+  if(at LESS 0 OR odd)
+    message(FATAL_ERROR "cache.cmake: ${text} not found in ${file}")
+  endif()
+  math(EXPR at "${at} / 2")
+  set(${out} ${at} PARENT_SCOPE)
+endfunction()
+
+hud_selected(claude-json sel)
+if(sel)
+  section(claude-json)
+  file(WRITE ${dir}/claude/plugins/claude-hud/config.json
+       "{\"gitStatus\":{\"enabled\":false},\"display\":{\"showConfigCounts\":true,\"showAuth\":true,\"showAuthUser\":true}}")
+  file(WRITE ${dir}/stdin.json "{\"session_id\":\"s\",\"cwd\":\"${HUD_JSON_PROJ}\",\"model\":{\"id\":\"claude-opus-5-5\",\"display_name\":\"Opus\"}}")
+  set(cj ${dir}/claude/.claude.json)
+  file(WRITE ${cj} "{\"mcpServers\":{\"a\":{},\"b\":{}},\"disabledMcpServers\":[\"b\"],\"oauthAccount\":{\"organizationType\":\"claude_max\",\"displayName\":\"Ann\"}}")
+  cj_check(claude-json/first FALSE "Claude Max .+ Ann.*1 MCPs")
+  cj_check(claude-json/again FALSE "1 MCPs")
+  # Another server disabled, the size unchanged.
+  byte_offset(${cj} [=[["b"]]=] at)
+  math(EXPR at "${at} + 2")
+  execute_process(COMMAND ${HUD_BYTES} splice ${cj} ${at} x COMMAND_ERROR_IS_FATAL ANY)
+  cj_check(claude-json/rewritten FALSE "2 MCPs")
+  file(GLOB cache ${dir}/state/claude-json-*.bin)
+  byte_offset(${cache} [=[["x"]]=] at)
+  math(EXPR at "${at} + 2")
+  execute_process(COMMAND ${HUD_BYTES} splice ${cache} ${at} a COMMAND_ERROR_IS_FATAL ANY)
+  cj_check(claude-json/taken-up TRUE "1 MCPs")
+  # The doctored document stays; the build stamp at byte 24 (CacheHeader in data.c) no longer matches.
+  execute_process(COMMAND ${HUD_BYTES} splice ${cache} 24 "#" COMMAND_ERROR_IS_FATAL ANY)
+  cj_check(claude-json/other-build FALSE "2 MCPs")
+  execute_process(COMMAND ${HUD_BYTES} cut ${cache} 20 COMMAND_ERROR_IS_FATAL ANY)
+  cj_check(claude-json/cache-cut FALSE "2 MCPs")
+  byte_offset(${cache} [=[{"mcpServers"]=] at)
+  execute_process(COMMAND ${HUD_BYTES} splice ${cache} ${at} "!" COMMAND_ERROR_IS_FATAL ANY)
+  cj_check(claude-json/cache-garbage FALSE "2 MCPs")
 endif()
 
 hud_finish()

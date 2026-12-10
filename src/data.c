@@ -17,11 +17,189 @@ static us claude_json(Ctx *ctx) {
                                                    : path_join(ctx->home, US(".claude.json"));
 }
 
+// ---- .claude.json, reduced and cached ----
+
+// Claude Code keeps feature-flag caches and per-project history in .claude.json, hundreds of KB whose
+// parse outweighed the rest of a refresh's own work, while the config counts and the auth line read
+// only three of its members. The refresh reads a document of just those instead, rebuilt from the file
+// only when the file's bytes changed: under cache_dir(), a cache file holds the reduced document with
+// the hash and size of the bytes it came from. Hashing the file costs a fraction of parsing it, and
+// unlike a modification time a hash of the content cannot miss a rewrite. A refresh that does parse
+// the file reads the reduced document too, so both ways go through the same values.
+
+// The members of oauthAccount read_auth looks at; a reader of anything else from .claude.json has to add it to
+// reduce_claude_json.
+static const char *const AUTH_KEYS[] = {"organizationType", "organizationRateLimitTier", "emailAddress", "displayName"};
+
+typedef struct { char *p; size_t n, cap; } bytes;
+
+static void put(bytes *b, const void *p, size_t n) {
+    if (b->n + n > b->cap) b->cap = (b->n + n) * 2 + 256, b->p = xrealloc(b->p, b->cap);
+    memcpy(b->p + b->n, p, n);
+    b->n += n;
+}
+
+static void put_c(bytes *b, const char *s) { put(b, s, strlen(s)); }
+
+// A string with the bytes yyjson holds for it, which parsing gives back as they are: invalid UTF-8 and lone
+// surrogates included, as YYJSON_READ_ALLOW_INVALID_UNICODE keeps them.
+static void put_str(bytes *b, jv s) {
+    const uint8_t *p = (const uint8_t *)yyjson_get_str(s);
+    size_t n = yyjson_get_len(s), from = 0;
+    put_c(b, "\"");
+    for (size_t i = 0; i < n; i++) {
+        uint8_t c = p[i];
+        if (c >= 0x20 && c != '"' && c != '\\') continue;
+        put(b, p + from, i - from), from = i + 1;
+        if (c >= 0x20) put(b, (char[]){'\\', (char)c}, 2);
+        else put(b, (char[]){'\\', 'u', '0', '0', "0123456789abcdef"[c >> 4], "0123456789abcdef"[c & 15]}, 6);
+    }
+    put(b, p + from, n - from);
+    put_c(b, "\"");
+}
+
+static void put_key(bytes *b, bool *first, const char *key) {
+    put_c(b, *first ? "\"" : ",\""), put_c(b, key), put_c(b, "\":");
+    *first = false;
+}
+
+// What count_configs and read_auth find in root, and nothing else: the keys of mcpServers, in order and
+// repeats kept; the strings of disabledMcpServers; oauthAccount when it is an object or an array, with
+// those of its AUTH_KEYS whose last value is a string. A root that is not an object yields null.
+static void reduce_claude_json(bytes *b, jv root) {
+    if (!jis_obj(root)) return put_c(b, "null");
+    bool first = true;
+    put_c(b, "{");
+    jv servers = jget(root, "mcpServers");
+    if (jis_obj(servers)) {
+        put_key(b, &first, "mcpServers");
+        put_c(b, "{");
+        size_t idx, max;
+        jv k, v;
+        yyjson_obj_foreach(servers, idx, max, k, v) {
+            if (idx) put_c(b, ",");
+            put_str(b, k), put_c(b, ":0");
+        }
+        put_c(b, "}");
+    }
+    jv disabled = jget(root, "disabledMcpServers");
+    if (jis_arr(disabled)) {
+        put_key(b, &first, "disabledMcpServers");
+        put_c(b, "[");
+        bool none = true;
+        size_t idx, max;
+        jv v;
+        yyjson_arr_foreach(disabled, idx, max, v) {
+            if (!jis_str(v)) continue;
+            if (!none) put_c(b, ",");
+            put_str(b, v), none = false;
+        }
+        put_c(b, "]");
+    }
+    jv acct = jget(root, "oauthAccount");
+    if (jis_arr(acct)) put_key(b, &first, "oauthAccount"), put_c(b, "[]");
+    if (jis_obj(acct)) {
+        put_key(b, &first, "oauthAccount");
+        put_c(b, "{");
+        bool none = true;
+        for (size_t i = 0; i < countof(AUTH_KEYS); i++) {
+            jv v = jget(acct, AUTH_KEYS[i]);
+            if (jis_str(v)) put_key(b, &none, AUTH_KEYS[i]), put_str(b, v);
+        }
+        put_c(b, "}");
+    }
+    put_c(b, "}");
+}
+
+// The file's bytes are hashed a piece at a time, read into one small buffer when only the hash is wanted,
+// so that a refresh served from the cache never holds the whole file.
+enum { PIECE = 1 << 16 };
+
+static uint64_t hash_piece(uint64_t h, const char *p, size_t n) { return (h ^ hash64(p, n)) * 0x9E3779B97F4A7C15u; }
+
+static uint64_t hash_buffer(const char *p, size_t n) {
+    uint64_t h = n;
+    for (size_t i = 0; i < n; i += PIECE) h = hash_piece(h, p + i, n - i < PIECE ? n - i : PIECE);
+    return h;
+}
+
+static bool hash_file(void *h, uint64_t size, uint64_t *out) {
+    static char piece[PIECE];
+    uint64_t v = size;
+    for (uint64_t at = 0; at < size;) {
+        uint32_t n = size - at < PIECE ? (uint32_t)(size - at) : PIECE;
+        if (!read_at(h, at, piece, n)) return false;
+        v = hash_piece(v, piece, n), at += n;
+    }
+    *out = v;
+    return true;
+}
+
+// The start of a cache file, the reduced document following it. Compared whole, so it is zeroed first.
+typedef struct {
+    uint64_t magic, size, hash;
+    char build[sizeof HUD_BUILD];
+} CacheHeader;
+
+static const uint64_t CACHE_MAGIC = 0x316e6f736a4c4348;  // "HCLjson1"
+static_assert(offsetof(CacheHeader, build) == 24);  // where test/cache.cmake changes it
+
+static void cache_header(CacheHeader *hd, uint64_t size, uint64_t hash) {
+    memset(hd, 0, sizeof *hd);
+    hd->magic = CACHE_MAGIC, hd->size = size, hd->hash = hash;
+    memcpy(hd->build, HUD_BUILD, sizeof HUD_BUILD);
+}
+
+// <CacheDir>/claude-json-<PathHash>.bin, named by the path so that two config directories do not take turns.
+static us cache_file(us path) {
+    us dir = cache_dir();
+    if (!dir.n) return US_EMPTY;
+    uint64_t v = hash64(path.p, (size_t)path.n * 2);
+    char hex[17];
+    for (int i = 0; i < 16; i++) hex[i] = "0123456789abcdef"[(v >> (60 - 4 * i)) & 15];
+    hex[16] = 0;
+    return path_join(dir, us_cat(US("claude-json-"), us_c(hex), US(".bin")));
+}
+
+static jv read_claude_json(us path) {
+    void *h = open_read(path);
+    if (!h) return nullptr;
+    us cache = cache_file(path);
+    uint64_t size, hash;
+    if (cache.n && os_size(h, &size) && hash_file(h, size, &hash)) {
+        CacheHeader want;
+        cache_header(&want, size, hash);
+        size_t n;
+        char *c = read_file(cache, &n);
+        jv doc = c && n > sizeof want && memcmp(c, &want, sizeof want) == 0 ? parse_json(c + sizeof want, n - sizeof want) : nullptr;
+        if (doc) {
+            os_close(h);
+            return doc;
+        }
+    }
+    size_t n;
+    char *p = read_rest(h, 0, &n);
+    os_close(h);
+    if (!p) return nullptr;
+    CacheHeader hd;
+    cache_header(&hd, n, hash_buffer(p, n));
+    bytes b = {0};
+    put(&b, &hd, sizeof hd);
+    reduce_claude_json(&b, parse_json(p, n));
+    if (cache.n) {
+        us tmp = us_cat(cache, US("."), us_int(os_pid()), US(".tmp"));
+        if (!write_bytes(tmp, b.p, b.n, 0, WRITE_ALWAYS) || !os_rename(tmp, cache)) os_remove(tmp);
+    }
+    size_t len = b.n - sizeof hd;
+    put(&b, (char[YYJSON_PADDING_SIZE + 1]){}, YYJSON_PADDING_SIZE + 1);
+    return parse_json(b.p + sizeof hd, len);
+}
+
 // .claude.json is read once: the config counts and the auth line both look into it.
 static jv claude_json_doc(Ctx *ctx) {
     static bool read;
     static jv doc;
-    if (!read) doc = read_json_file(claude_json(ctx)), read = true;
+    if (!read) doc = read_claude_json(claude_json(ctx)), read = true;
     return doc;
 }
 
