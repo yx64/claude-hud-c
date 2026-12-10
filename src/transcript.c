@@ -504,10 +504,12 @@ static void tool_result(Parser *s, jv block, jv entry, double at) {
             uint32_t skn;
             str_key(srv, &sk, &skn);
             om_ent *have = om_get(&s->mcp_err, sk, skn);
-            if (err) {
+            // A call declined at the permission prompt says nothing about the server.
+            bool rejected = jstr_eq(jget(entry, "toolUseResult"), "User rejected tool use");
+            if (err && !rejected) {
                 set_add(&s->mcp_err, &s->errv, srv);
                 if (s->mcp_err.alive > 64) om_del(&s->mcp_err, om_oldest(&s->mcp_err));
-            } else if (have) om_del(&s->mcp_err, have);
+            } else if (!err && have) om_del(&s->mcp_err, have);
         }
     }
     om_ent *ae = om_get(&s->agents, k, kn);

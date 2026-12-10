@@ -155,8 +155,9 @@ function syntheticLines(n, t0 = Date.parse('2026-10-10T10:00:00Z')) {
         usage: { input_tokens: i, output_tokens: 2 * i, cache_creation_input_tokens: i % 3, cache_read_input_tokens: 100 * i },
         content: [{ type: 'tool_use', id: `toolu_${i}`, name: tool, input }] } });
     if (i % 3 !== 2) {
-      lines.push({ type: 'user', timestamp: ts(i), toolUseResult: { status: i % 8 === 0 ? 'async_launched' : 'done' },
-        message: { content: [{ type: 'tool_result', tool_use_id: `toolu_${i}`, is_error: i % 9 === 4, content: 'ok' }] } });
+      const rejected = i % 20 === 14;
+      lines.push({ type: 'user', timestamp: ts(i), toolUseResult: rejected ? 'User rejected tool use' : { status: i % 8 === 0 ? 'async_launched' : 'done' },
+        message: { content: [{ type: 'tool_result', tool_use_id: `toolu_${i}`, is_error: i % 9 === 4 || rejected, content: 'ok' }] } });
     }
     if (i % 11 === 5) lines.push({ type: 'system', subtype: 'compact_boundary', timestamp: ts(i), compactMetadata: { postTokens: 1000 * i } });
     if (i % 13 === 6) lines.push({ type: 'queue-operation', operation: 'enqueue', timestamp: ts(i), content: `<tool-use-id>toolu_${i - 2}</tool-use-id><task-id>k${i}</task-id>` });

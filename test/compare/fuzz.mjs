@@ -116,6 +116,7 @@ function entry() {
         e.toolUseResult.agentId = id;
         if (typeof id === 'string' && id) agentIds.push(id);
       }
+      if (chance(0.15)) e.toolUseResult = pick(['User rejected tool use', 'User rejected tool use.', 'user rejected tool use']);
     }
   } else if (r < 0.8) {
     Object.assign(e, { type: 'system', subtype: 'compact_boundary', compactMetadata: { postTokens: pick([int(0, 90000), -1, 'x', 1.5]) } });
