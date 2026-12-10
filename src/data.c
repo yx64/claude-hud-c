@@ -79,8 +79,8 @@ static bool rule_visit(RuleState *s, us real, bool add) {
     return false;
 }
 
-// countRules: .md files, following links once each, bounded. A failure inside the listing ends
-// it, as the try around the loop does upstream. `dir` is already resolved below the top level.
+// countRules: .md files, following links once each, bounded. An entry that cannot be stat'ed is
+// skipped, a directory that cannot be listed counts 0. `dir` is already resolved below the top level.
 static int count_rules(us dir, bool resolved, RuleState *s) {
     us root = dir;
     if ((!resolved && !real_path(dir, &root)) || rule_visit(s, root, false) || s->dirs >= 1000) return 0;
@@ -100,7 +100,7 @@ static int count_rules(us dir, bool resolved, RuleState *s) {
         if (e[i].kind == DE_OTHER) {
             if (!real_path(path_join(root, name), &target) || rule_visit(s, target, false)) continue;
             st = stat_path(target);
-            if (!st.ok) break;
+            if (!st.ok) continue;
         } else {
             target = path_join(root, name);
             if (rule_visit(s, target, false)) continue;
