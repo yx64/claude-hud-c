@@ -32,6 +32,8 @@ const TEXT = [
   // a grapheme of several code units straddling a cap: 32, 40, 64, 80, 128
   'e'.repeat(31) + '😀', 's'.repeat(38) + '🇬🇧', 'A'.repeat(63) + '😀B', 'A'.repeat(79) + '😀B', 'E'.repeat(127) + '😀',
 ];
+const COMMANDS = ['git -C /home/me/project status', 'curl -s https://example.com/api/v1/items', 'npm test -- --watch', 'ls', '\x07\x07',
+  'echo 中文 😀 '.repeat(4), 'C:\\Windows\\System32\\cmd.exe /c dir'];
 const TOOL_NAMES = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'Skill', 'Task', 'Agent', 'TodoWrite', 'TaskCreate', 'TaskUpdate',
   'mcp__github__create_issue', 'mcp__a__b__c', 'mcp____x', 'mcp__srv__', 'WebSearch', 'PowerShell', 'mcp__中文__工具', 'X'];
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-4-5-20250929', 'claude-haiku-4-5-20251001', 'claude-3-7-sonnet-20250219', 'gpt-5', '\x1b[1mweird\x1b[0m', 'claude-opus-4-1[1m]', '<synthetic>',
@@ -63,7 +65,7 @@ function block() {
     else input.path = pick(TEXT);
   }
   if (['Glob', 'Grep'].includes(name)) input.pattern = pick(TEXT);
-  if (name === 'Bash') input.command = pick(TEXT) + (chance(0.5) ? '   \n\t ' + pick(TEXT) : '');
+  if (name === 'Bash') input.command = pick([...TEXT, ...COMMANDS]) + (chance(0.5) ? '   \n\t ' + pick(TEXT) : '');
   if (name === 'Skill') input.skill = pick(TEXT);
   if (name === 'Task' || name === 'Agent') {
     if (chance(0.7)) input.subagent_type = pick([...TEXT, 5, null]);

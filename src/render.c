@@ -1482,7 +1482,10 @@ static us tools_line(void) {
     for (int i = 0; i < n; i++)
         if (tools[i]->status == ST_RUNNING) running[nr++] = tools[i];
     for (int i = nr > 2 ? nr - 2 : 0; i < nr; i++) {
-        us target = running[i]->target.n ? label(CAT(US(": "), shorten_path(running[i]->target))) : US_EMPTY;
+        us tg = running[i]->target, shown = US_EMPTY;
+        // A Bash target is a command line, not a path: keep the program name.
+        if (tg.n) shown = us_eq_c(running[i]->name, "Bash") ? truncate_string(sanitize_display(tg), 20, US("...")) : shorten_path(tg);
+        us target = shown.n ? label(CAT(US(": "), shown)) : US_EMPTY;
         parts[np++] = CAT(yellow(US("◐")), US(" "), cyan(shorten_tool_name(running[i]->name, CF->d.tool_name_max)), target);
     }
     us names[32];
