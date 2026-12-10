@@ -437,7 +437,7 @@ static double total_tokens(void) {
     return usage_field("input_tokens") + usage_field("cache_creation_input_tokens") + usage_field("cache_read_input_tokens");
 }
 
-typedef struct { double percent, tokens, size; } ContextUse;
+typedef struct { double percent, tokens, size; bool other_window; } ContextUse;  // other_window: the percent was measured against another size
 
 // getContextUsage: the native percentage when Claude Code reports one, else from token counts
 static ContextUse context_usage(void) {
@@ -453,13 +453,19 @@ static ContextUse context_usage(void) {
         else UNSUPPORTED("non-number context window size");
     }
     jv native = sget("context_window", "used_percentage");
-    if (is_finite_num(native) && jnum(native) > 0) return (ContextUse){to_percent(jnum(native)), tokens, size};
+    if (is_finite_num(native) && jnum(native) > 0) {
+        // Claude Code may measure the percent against its smaller auto-compact window; under 5%,
+        // rounding alone makes the implied window look small.
+        double p = jnum(native);
+        return (ContextUse){to_percent(p), tokens, size, live > 0 && size > 0 && p >= 5 && live * 100 / p < size * 0.8};
+    }
     return (ContextUse){size > 0 ? to_percent(tokens / size * 100) : 0, tokens, size};
 }
 
 static us format_context_value(ContextUse u, int mode) {
     us ratio = u.size > 0 ? CAT(format_tokens(u.tokens), US("/"), format_tokens(u.size)) : format_tokens(u.tokens);
     if (mode == CV_TOKENS) return ratio;
+    if (mode == CV_BOTH && u.other_window) return CAT(num(u.percent), US("% ("), format_tokens(u.tokens), US(")"));
     if (mode == CV_BOTH) return u.size > 0 ? CAT(num(u.percent), US("% ("), ratio, US(")")) : CAT(num(u.percent), US("%"));
     if (mode == CV_REMAINING) return CAT(num(fmax(0, 100 - u.percent)), US("%"));
     return CAT(num(u.percent), US("%"));

@@ -287,7 +287,7 @@ function stdin(tp, cwd, now) {
     total_api_duration_ms: pick([0, 400, 5000, 90000]) };
   if (chance(0.9)) {
     s.context_window = { context_window_size: pick([200000, 1000000, 0]), current_usage: { input_tokens: int(0, 200000), output_tokens: int(0, 9000), cache_creation_input_tokens: int(0, 9000), cache_read_input_tokens: int(0, 900000) } };
-    if (chance(0.6)) s.context_window.used_percentage = pick([0, 0.4, 12.5, 50.5, 99.9, 100, 140]);
+    if (chance(0.6)) s.context_window.used_percentage = pick([0, 0.4, 4.9, 5, 12.5, 50.5, 99.9, 100, 140]);
     if (chance(0.2)) s.context_window.current_usage = { input_tokens: 0 };
   }
   if (chance(0.7)) {
