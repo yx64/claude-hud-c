@@ -7,6 +7,7 @@
 #include "utf8proc.h"
 
 const char *g_unsupported;
+const char HUD_BUILD[] = __DATE__ " " __TIME__;
 
 [[noreturn]] static void out_of_memory(size_t n) {
     char msg[96] = "claude-hud-c: out of memory allocating ";
@@ -224,6 +225,27 @@ us us_lower(us s) {
         i += l;
     }
     return sb_done(&b);
+}
+
+// Eight bytes a step in four lanes of their own, so that the four multiplications of a step do not wait on one
+// another: FNV-1a, a byte a step, each waiting on the last, took a twentieth of a refresh that resumes. Each step
+// is a bijection of its lane, so bytes that differ in one word always change the hash.
+uint64_t hash64(const void *p, size_t n) {
+    static const uint64_t K[4] = {0x9E3779B97F4A7C15u, 0xC2B2AE3D27D4EB4Fu, 0x165667B19E3779F9u, 0xD6E8FEB86659FD93u};
+    const uint8_t *b = p;
+    uint64_t lane[4] = {K[0], K[1], K[2], K[3]};
+    size_t i = 0;
+    for (; i + 32 <= n; i += 32)
+        for (int k = 0; k < 4; k++) {
+            uint64_t w;
+            memcpy(&w, b + i + 8 * k, 8);
+            lane[k] = (lane[k] ^ w) * K[k];
+            lane[k] ^= lane[k] >> 29;
+        }
+    uint64_t h = n;
+    for (; i < n; i++) h = (h ^ b[i]) * 1099511628211u;
+    for (int k = 0; k < 4; k++) h = (h ^ lane[k]) * K[k], h ^= h >> 32;
+    return h;
 }
 
 // ---- builder ----
@@ -600,6 +622,15 @@ us path_join_n(int count, const us *parts) {
         sb_us(&b, parts[i]);
     }
     return path_resolve(sb_done(&b));
+}
+
+us cache_dir(void) {
+#if defined(HUD_C_TEST)
+    us dir = env_get("HUD_CACHE_DIR");  // data from the comparison scripts, like HUD_FAKE_NOW_MS
+    if (dir.n) return dir;
+#endif
+    us t = os_temp_dir();
+    return t.n ? path_join(t, US("claude-hud-c")) : US_EMPTY;
 }
 
 char *read_file(us path, size_t *n) {

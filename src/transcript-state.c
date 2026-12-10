@@ -23,7 +23,6 @@
 
 enum { WINDOW = 4096 };
 static const uint64_t STATE_MAGIC = 0x3165746174534448;  // "HDState1"
-static const char BUILD[] = __DATE__ " " __TIME__;
 
 typedef struct {
     uint64_t magic;
@@ -31,7 +30,7 @@ typedef struct {
     uint64_t volume, file;
     uint64_t head, tail;  // hashes of the transcript's first window and of the window before off
     uint64_t size;        // of the state file
-    char build[sizeof BUILD];
+    char build[sizeof HUD_BUILD];
     const char *why;  // the first unsupported case among the lines saved, or null
     Parser *parser;
     Transcript *transcript;
@@ -51,52 +50,24 @@ static const size_t AGENT_STRS[] = {offsetof(Agent, type), offsetof(Agent, desc)
 static const size_t TODO_STRS[] = {offsetof(Todo, content)};
 static const size_t STR_STRS[] = {0};
 
-// Eight bytes a step in four lanes of their own, so that the four multiplications of a step do not wait on one
-// another: FNV-1a, a byte a step, each waiting on the last, took a twentieth of a refresh that resumes. Each step
-// is a bijection of its lane, so bytes that differ in one word always change the hash.
-static uint64_t window_hash(const void *p, size_t n) {
-    static const uint64_t K[4] = {0x9E3779B97F4A7C15u, 0xC2B2AE3D27D4EB4Fu, 0x165667B19E3779F9u, 0xD6E8FEB86659FD93u};
-    const uint8_t *b = p;
-    uint64_t lane[4] = {K[0], K[1], K[2], K[3]};
-    size_t i = 0;
-    for (; i + 32 <= n; i += 32)
-        for (int k = 0; k < 4; k++) {
-            uint64_t w;
-            memcpy(&w, b + i + 8 * k, 8);
-            lane[k] = (lane[k] ^ w) * K[k];
-            lane[k] ^= lane[k] >> 29;
-        }
-    uint64_t h = n;
-    for (; i < n; i++) h = (h ^ b[i]) * 1099511628211u;
-    for (int k = 0; k < 4; k++) h = (h ^ lane[k]) * K[k], h ^= h >> 32;
-    return h;
-}
-
 // The hash of the transcript's bytes [lo, hi), at most a window: taken from buf, which holds n
 // bytes from offset `from` on, when they lie there, else read from the file.
 static bool range_hash(const TranscriptFile *f, const char *buf, uint64_t from, size_t n, uint64_t lo, uint64_t hi, uint64_t *out) {
     if (buf && lo >= from && hi <= from + n) {
-        *out = window_hash(buf + (lo - from), (size_t)(hi - lo));
+        *out = hash64(buf + (lo - from), (size_t)(hi - lo));
         return true;
     }
     char w[WINDOW];
     if (!read_at(f->h, lo, w, (uint32_t)(hi - lo))) return false;
-    *out = window_hash(w, (size_t)(hi - lo));
+    *out = hash64(w, (size_t)(hi - lo));
     return true;
 }
 
 // <Dir>/<transcript file name without .jsonl>.bin. Two transcripts with one file name share it and
 // only cost each other a full parse: a state belongs to a file by its identity, not by path.
 static us state_path(us transcript) {
-    us dir = US_EMPTY;
-#if defined(HUD_C_TEST)
-    dir = env_get("HUD_CACHE_DIR");  // data from the comparison scripts, like HUD_FAKE_NOW_MS
-#endif
-    if (!dir.n) {
-        us t = os_temp_dir();
-        if (!t.n) return US_EMPTY;
-        dir = path_join(t, US("claude-hud-c"));
-    }
+    us dir = cache_dir();
+    if (!dir.n) return US_EMPTY;
     int32_t b = transcript.n;
     while (b > 0 && !is_sep(transcript.p[b - 1])) b--;
     us name = us_slice(transcript, b, transcript.n);
@@ -163,7 +134,7 @@ bool state_save(const TranscriptFile *f, const StateSlot *slot, uint64_t off, co
     us path = slot->path;  // state_load, which always runs first, worked it out
     if (!path.n) return false;
     Header hd = {.magic = STATE_MAGIC, .volume = f->volume, .file = f->file, .off = off};
-    memcpy(hd.build, BUILD, sizeof BUILD);
+    memcpy(hd.build, HUD_BUILD, sizeof HUD_BUILD);
     uint64_t w = off < WINDOW ? off : WINDOW;
     // A loaded state already hashed the first window, which an append leaves alone. It is known
     // only from a state at WINDOW or later, and a state is saved only at or past the one loaded.
@@ -295,7 +266,7 @@ bool state_load(const TranscriptFile *f, StateSlot *slot, Parser *s, uint64_t *o
     uint64_t w = 0, head = 0, tail = 0;
     if (ok) {
         w = hd->off < WINDOW ? hd->off : WINDOW;
-        ok = hd->magic == STATE_MAGIC && memcmp(hd->build, BUILD, sizeof BUILD) == 0 && hd->size == sp.n && hd->volume == f->volume && hd->file == f->file && hd->off <= f->size &&
+        ok = hd->magic == STATE_MAGIC && memcmp(hd->build, HUD_BUILD, sizeof HUD_BUILD) == 0 && hd->size == sp.n && hd->volume == f->volume && hd->file == f->file && hd->off <= f->size &&
              range_hash(f, nullptr, 0, 0, 0, w, &head) && head == hd->head && range_hash(f, nullptr, 0, 0, hd->off - w, hd->off, &tail) &&
              tail == hd->tail && fix_str(sp, &hd->why) && fix(sp, &hd->parser, sizeof(Parser), 16) &&
              fix(sp, &hd->transcript, sizeof(Transcript), 16) && fix_parser(sp, hd->parser) && fix_us(sp, &hd->transcript->advisor) &&

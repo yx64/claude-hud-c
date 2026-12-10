@@ -16,6 +16,9 @@
 // Anything this port does not reproduce exactly sets this. The release build renders on
 // regardless; the test build reports it instead of output, the trace build logs it.
 extern const char *g_unsupported;
+// When this build was compiled. A cache file records it and is taken up by the same build only, since it
+// holds this build's own layout; CMakeLists.txt recompiles base.c whenever any source changes.
+extern const char HUD_BUILD[sizeof __DATE__ " " __TIME__];
 #define UNSUPPORTED(why) (g_unsupported ? (void)0 : (void)(g_unsupported = (why)))
 
 // To stderr as it is. Lines end in \r\n, which is what the CRT's text-mode stderr wrote before
@@ -61,6 +64,7 @@ int32_t us_find_ch(us s, uint16_t ch, int32_t from);
 us us_lower(us s);
 bool js_is_space(uint32_t c);
 uint32_t us_cp_at(us s, int32_t i, int32_t *len);  // code point at i (lone surrogate as itself)
+uint64_t hash64(const void *p, size_t n);  // of the bytes, for telling contents apart; not cryptographic
 
 void sb_ch(sb *b, uint16_t c);
 void sb_cp(sb *b, uint32_t cp);
@@ -121,6 +125,7 @@ void js_string_of(sb *b, jv v);  // String(value)
 // Files, on top of the platform layer's write_bytes and handles.
 char *read_file(us path, size_t *n);  // the whole file, padded for yyjson; null on failure
 bool write_file(us path, us body, double mtime, int mode);  // UTF-8, as write_bytes
+us cache_dir(void);  // <Temp>/claude-hud-c, where this port's own caches live; empty without a temporary directory
 
 // The platform layer: system calls and path rules.
 #include "os.h"
