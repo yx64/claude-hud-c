@@ -248,7 +248,11 @@ VcsStatus *git_status(us cwd, jv repo, bool line_diffs) {
     if (!st->dirty) return st;
     st->has_file_stats = true;
     us cdup;
-    if (line_diffs && run_git(git, cwd, (const char *const[]){"rev-parse", "--show-cdup", nullptr}, 1000, &cdup) == RUN_OK)
+    // A .git in the cwd makes the cwd the top level, which spares a git call in the usual case, unless
+    // the environment points git elsewhere.
+    if (line_diffs && os_lstat_kind(path_join(cwd, US(".git"))) && !env_has("GIT_DIR") && !env_has("GIT_WORK_TREE"))
+        st->has_cdup = true, st->cdup = US_EMPTY;
+    else if (line_diffs && run_git(git, cwd, (const char *const[]){"rev-parse", "--show-cdup", nullptr}, 1000, &cdup) == RUN_OK)
         st->has_cdup = true, st->cdup = us_trim(cdup);
     // diff-index, not diff: porcelain diff refreshes stale stat data into .git/index whatever
     // --no-optional-locks says, and a timeout mid-write leaves .git/index.lock behind. -M keeps the
