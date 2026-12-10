@@ -261,6 +261,7 @@ function config(sb, now) {
   if (chance(0.2)) c.showSeparators = true;
   if (chance(0.2)) Object.assign(c, { maxWidth: pick([30, 60, 100, 0.5]), forceMaxWidth: chance(0.5) });
   if (chance(0.3)) c.colors = { label: pick(['cyan', 'dim', 196, '#aabbcc', 3.5]), barFilled: pick(['█', '■', '👍', 'ab', '\u0301']), context: pick(['green', 22, '#ff0000']) };
+  if (chance(0.05)) c.language = pick(['en', 'pt-BR', 'pt', 'pt-br']);
   return c;
 }
 

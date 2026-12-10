@@ -214,7 +214,7 @@ static us color_of(jv v, us def) {
 
 static us color(Section colors, const char *key, us def) { return color_of(get(colors, key), def); }
 
-static const char *const LANGS[] = {"en", "zh", "zh-Hans", "zh-Hant", "zh-TW"};
+static const char *const LANGS[] = {"en", "zh", "zh-Hans", "zh-Hant", "zh-TW", "pt-BR"};
 static const char *const LAYOUTS[] = {"compact", "expanded"};
 static const char *const BRANCH_OVERFLOW[] = {"truncate", "wrap"};
 static const char *const INLINE_LINE[] = {"inline", "line"};
