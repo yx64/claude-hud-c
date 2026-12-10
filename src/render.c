@@ -1730,6 +1730,7 @@ static us element_line(int el, Align a) {
     case EL_SESSION_TIME: return session_time_line();
     case EL_SESSION_TOKENS: return CF->d.show_session_tokens ? session_tokens_summary(t(T_TOKENS)) : US_EMPTY;
     case EL_COST: return cost_part();
+    case EL_COMPACTIONS: return compactions_part();
     }
     return activity_line(el);
 }
@@ -1816,8 +1817,11 @@ static int expanded_lines(us *lines) {
         us st = element_line(EL_SESSION_TOKENS, (Align){0});
         if (st.n) lines[n++] = st;
     }
-    us cp = compactions_part();
-    if (cp.n) lines[n++] = cp;
+    // Until compactions is placed in elementOrder, the count keeps its own last line.
+    if (!in_order[EL_COMPACTIONS]) {
+        us cp = compactions_part();
+        if (cp.n) lines[n++] = cp;
+    }
     int first = -1;
     for (int i = 0; i < nr && first < 0; i++)
         if (rows[i].activity) first = i;

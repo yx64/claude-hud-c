@@ -211,11 +211,11 @@ const DISPLAY = {
   timeFormat: ['relative', 'absolute', 'both', 'elapsed', 'elapsedAndAbsolute'], hourCycle: ['auto', 'h11', 'h12', 'h23', 'h24'],
   showClockSeconds: B, showAdvisor: B, advisorOverride: ['', 'claude-sonnet-4-6', 'A'.repeat(63) + '😀B', 'A'.repeat(79) + '😀'], autoCompactWindow: [null, 300000, 1.5],
   mergeGroups: [undefined, [], [['context', 'usage']], [['tools', 'agents', 'todos']], [['project', 'context'], ['usage', 'promptCache', 'environment', 'cacheHitRate']],
-    [['context', 'sessionTokens']], [['context', 'usage', 'cost']], [['cost', 'sessionTokens']]],
-  rightAlign: [[], ['usage'], ['todos', 'promptCache'], ['sessionTokens'], ['cost']],
+    [['context', 'sessionTokens']], [['context', 'usage', 'cost']], [['cost', 'sessionTokens']], [['context', 'compactions', 'usage']]],
+  rightAlign: [[], ['usage'], ['todos', 'promptCache'], ['sessionTokens'], ['cost'], ['compactions']],
 };
 const ELEMENTS = ['project', 'addedDirs', 'context', 'usage', 'promptCache', 'cacheHitRate', 'memory', 'environment', 'tools', 'skills', 'mcp', 'agents', 'todos', 'sessionTime',
-  'sessionTokens', 'cost'];
+  'sessionTokens', 'cost', 'compactions'];
 
 // An external usage snapshot for the case: valid, stale, broken, or with model-scoped windows.
 function usageSnapshot(now) {
