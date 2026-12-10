@@ -252,6 +252,8 @@ function config(sb, now) {
   // The read path among them: a refresh reads the snapshot before it writes one.
   if (chance(0.2)) display.externalUsageWritePath = pick([sb.usageOut, sb.usageOut.replace(/\.json$/, '.txt'), sb.usageIn]);
   const c = { gitStatus: { enabled: false }, display };
+  if (chance(0.1)) c.gitStatus.protectedBranches = pick([[], ['main', 'master'], [' main ', 'main'], 'main', [7], ['x'.repeat(100)], ['x'.repeat(101)],
+    ['😀'.repeat(60)], ['\x1b[31mmain'], Array.from({ length: 21 }, (_, i) => `b${i}`)]);
   if (chance(0.1)) c.jjStatus = { enabled: true, showDirty: chance(0.5), showConflicts: chance(0.5) };
   if (chance(0.3)) c.lineLayout = 'compact';
   if (chance(0.05)) c.layout = pick(['separators', 'default', { lineLayout: 'expanded', showSeparators: true, pathLevels: 2 }, 5]);

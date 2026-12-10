@@ -144,6 +144,30 @@ static int names(jv v, const char *const *known, size_t nknown, int *out) {
     return n;
 }
 
+// branchNames: the strings sanitized, trimmed and cut to 100, each kept once.
+static int branch_names(jv v, us *out) {
+    int n = 0;
+    size_t idx, max;
+    jv x;
+    yyjson_arr_foreach(v, idx, max, x) {
+        if (!jis_str(x)) continue;
+        us s = truncate_string(us_trim(sanitize_display(jstr(x))), 100, US_EMPTY);
+        bool seen = !s.n;
+        for (int i = 0; i < n && !seen; i++) seen = us_eq(out[i], s);
+        if (!seen && n < MAX_PROTECTED_BRANCHES) out[n++] = s;
+    }
+    return n;
+}
+
+static bool branch_names_kept(jv v) {
+    us kept[MAX_PROTECTED_BRANCHES];
+    if (!jis_arr(v) || (size_t)branch_names(v, kept) != yyjson_arr_size(v)) return false;
+    size_t idx, max;
+    jv x;
+    yyjson_arr_foreach(v, idx, max, x) if (!us_eq(kept[idx], jstr(x))) return false;
+    return true;
+}
+
 static int grapheme_count(us s) {
     int n = 0;
     utf8proc_int32_t state = 0;
@@ -231,7 +255,7 @@ static const char *const WEEKLY_COST_PERIODS[] = {"quota", "monday", "tuesday", 
 // ---- configProblems: each key a file sets whose value a rule would ignore or change ----
 
 enum { R_BOOL, R_ONE_OF, R_LEVELS, R_MAX_WIDTH, R_POSITIVE, R_WHOLE, R_PERCENT, R_PATH, R_TEXT, R_COLOR, R_BAR,
-       R_ELEMENTS, R_ELEMENTS_SOME, R_SEGMENTS, R_GROUPS };
+       R_ELEMENTS, R_ELEMENTS_SOME, R_SEGMENTS, R_BRANCHES, R_GROUPS };
 // len is the key's length, so a lookup passes over most entries without comparing a string.
 typedef struct { const char *sec, *key; uint8_t rule, n, len; const char *const *names; } Key;
 #define K(sec, key, rule) {sec, key, rule, 0, sizeof(key) - 1, nullptr}
@@ -245,7 +269,7 @@ static const Key KEYS[] = {
     K(nullptr, "elementOrder", R_ELEMENTS_SOME), K(nullptr, "projectLineOrder", R_SEGMENTS),
     K("gitStatus", "enabled", R_BOOL), K("gitStatus", "showDirty", R_BOOL), K("gitStatus", "showAheadBehind", R_BOOL),
     K("gitStatus", "showFileStats", R_BOOL), K("gitStatus", "showWorktree", R_BOOL), ONE("gitStatus", "branchOverflow", BRANCH_OVERFLOW),
-    K("gitStatus", "pushWarningThreshold", R_WHOLE), K("gitStatus", "pushCriticalThreshold", R_WHOLE),
+    K("gitStatus", "protectedBranches", R_BRANCHES), K("gitStatus", "pushWarningThreshold", R_WHOLE), K("gitStatus", "pushCriticalThreshold", R_WHOLE),
     K("jjStatus", "enabled", R_BOOL), K("jjStatus", "showDirty", R_BOOL), K("jjStatus", "showConflicts", R_BOOL),
     K("display", "showModel", R_BOOL), K("display", "showProject", R_BOOL), K("display", "showLaunchDir", R_BOOL),
     K("display", "showAddedDirs", R_BOOL), ONE("display", "addedDirsLayout", INLINE_LINE), K("display", "showContextBar", R_BOOL),
@@ -352,6 +376,7 @@ static bool valid(const Key *k, jv v) {
     case R_ELEMENTS: return known_once(v, EL_NAMES, EL_COUNT, false);
     case R_ELEMENTS_SOME: return known_once(v, EL_NAMES, EL_COUNT, true);
     case R_SEGMENTS: return known_once(v, SEG_NAMES, SEG_COUNT, false);
+    case R_BRANCHES: return branch_names_kept(v);
     default: return groups_kept(v);
     }
 }
@@ -378,6 +403,7 @@ static void accepts(sb *b, const Key *k) {
     case R_COLOR: return list_of(b, COLOR_NAMES, countof(COLOR_NAMES)), sb_us(b, US(", a 256-color number 0-255, or \"#rrggbb\""));
     case R_BAR: return sb_us(b, US("one visible character"));
     case R_SEGMENTS: return sb_us(b, US("a list of ")), list_of(b, SEG_NAMES, SEG_COUNT);
+    case R_BRANCHES: return sb_us(b, US("a list of branch names"));
     case R_GROUPS: sb_us(b, US("a list of groups, each 2 or more of ")), list_of(b, EL_NAMES, EL_COUNT);
         return sb_us(b, US(", each element in one group"));
     default: return sb_us(b, US("a list of ")), list_of(b, EL_NAMES, EL_COUNT);
@@ -496,6 +522,8 @@ void load_config(Config *c, us claude_dir, us home) {
     c->git.show_file_stats = boolean(get(git, "showFileStats"), false);
     c->git.show_worktree = boolean(get(git, "showWorktree"), false);
     c->git.wrap = ONE_OF(get(git, "branchOverflow"), BRANCH_OVERFLOW, 0) == 1;
+    jv protected = get(git, "protectedBranches");
+    c->git.nprotected = jis_arr(protected) ? branch_names(protected, c->git.protected_branches) : 0;
     c->git.push_warn = floor0(get(git, "pushWarningThreshold"), 0);
     c->git.push_crit = floor0(get(git, "pushCriticalThreshold"), 0);
     c->jj.enabled = boolean(get(jj, "enabled"), false);

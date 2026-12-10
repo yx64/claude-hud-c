@@ -63,6 +63,7 @@ enum { EL_PROJECT, EL_ADDED_DIRS, EL_CONTEXT, EL_USAGE, EL_PROMPT_CACHE, EL_CACH
 enum { SEG_MODEL, SEG_PROJECT, SEG_ADVISOR, SEG_SESSION_NAME, SEG_VERSION, SEG_EXTRA, SEG_DURATION, SEG_COST,
        SEG_SPEED, SEG_AUTH, SEG_COMPACTIONS, SEG_COUNT };
 enum { CV_PERCENT, CV_TOKENS, CV_REMAINING, CV_BOTH };
+enum { MAX_PROTECTED_BRANCHES = 20 };
 enum { TF_RELATIVE, TF_ABSOLUTE, TF_BOTH, TF_ELAPSED, TF_ELAPSED_ABSOLUTE };
 enum { HC_AUTO, HC_H11, HC_H12, HC_H23, HC_H24 };
 enum { MF_FULL, MF_COMPACT, MF_SHORT };
@@ -81,6 +82,8 @@ typedef struct {
     bool right_align[EL_COUNT];
     struct {
         bool enabled, show_dirty, show_ahead_behind, show_file_stats, show_worktree, wrap;
+        us protected_branches[MAX_PROTECTED_BRANCHES];
+        int nprotected;
         double push_warn, push_crit;
     } git;
     struct { bool enabled, show_dirty, show_conflicts; } jj;

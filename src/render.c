@@ -814,9 +814,12 @@ static us vcs_part(bool expanded) {
     VcsStatus *st = C->vcs;
     if (!st || !(st->jj ? CF->jj.enabled : CF->git.enabled)) return US_EMPTY;
     bool dirty = (st->jj ? CF->jj.show_dirty : CF->git.show_dirty) && st->dirty;
+    us shown = CAT(sanitize_display(st->branch), dirty ? US("*") : US_EMPTY);
+    bool flagged = false;
+    for (int i = 0; i < CF->git.nprotected && !st->jj; i++) flagged |= us_eq(CF->git.protected_branches[i], st->branch);
     us inner[8];
     int n = 0;
-    inner[n++] = hyperlink(st->jj ? US_EMPTY : st->branch_url, c_branch(CAT(sanitize_display(st->branch), dirty ? US("*") : US_EMPTY)));
+    inner[n++] = hyperlink(st->jj ? US_EMPTY : st->branch_url, flagged ? c_critical(CAT(US("🚨"), shown, US("🚨"))) : c_branch(shown));
     if (!st->jj && CF->git.show_ahead_behind) {
         if (st->ahead > 0) {
             us v = CAT(US("↑"), num(st->ahead));
