@@ -1279,7 +1279,10 @@ static int usage_parts(bool compact, Align a, us *out) {
         out[0] = compact ? u->balance : WITH_LABEL(u->balance);
         return 1;
     }
-    Window five = {US("5h"), -1, u->five, u->five_reset, FIVE_HOUR, five_pace, false, US_EMPTY};
+    // The 5h bar is named when another window sits beside it; compact names it after the reset time,
+    // and stacked rows keep their labels aligned.
+    bool five_label = !compact && !a.align && (show_seven || nsc > 0);
+    Window five = {US("5h"), -1, u->five, u->five_reset, FIVE_HOUR, five_pace, five_label, US_EMPTY};
     Window seven = {CF->d.usage_compact ? US("7d") : t(T_WEEKLY), T_WEEKLY, u->seven, u->seven_reset, SEVEN_DAY, seven_pace, true, US_EMPTY};
     if (CF->d.usage_compact) {
         if (!isnan(u->five)) out[n++] = format_window(compact, five, a);
