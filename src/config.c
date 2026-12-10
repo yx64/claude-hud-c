@@ -127,7 +127,7 @@ static const char *const EL_NAMES[] = {"project", "addedDirs", "context", "usage
                                        "environment", "tools", "skills", "mcp", "agents", "todos", "sessionTime", "sessionTokens", "cost",
                                        "compactions"};
 static const char *const SEG_NAMES[] = {"model", "project", "advisor", "sessionName", "version",
-                                        "extra", "duration", "cost", "speed", "auth"};
+                                        "extra", "duration", "cost", "speed", "auth", "compactions"};
 static_assert(countof(EL_NAMES) == EL_COUNT);
 static_assert(countof(SEG_NAMES) == SEG_COUNT);
 

@@ -249,7 +249,7 @@ function config(sb, now) {
   if (chance(0.3)) c.lineLayout = 'compact';
   if (chance(0.05)) c.layout = pick(['separators', 'default', { lineLayout: 'expanded', showSeparators: true, pathLevels: 2 }, 5]);
   if (chance(0.3)) c.elementOrder = ELEMENTS.filter(() => chance(0.8)).sort(() => rnd() - 0.5);
-  if (chance(0.3)) c.projectLineOrder = ['cost', 'model', 'auth', 'project', 'duration', 'version', 'sessionName', 'advisor', 'speed'].filter(() => chance(0.5)).sort(() => rnd() - 0.5);
+  if (chance(0.3)) c.projectLineOrder = ['cost', 'model', 'auth', 'project', 'duration', 'version', 'sessionName', 'advisor', 'speed', 'compactions'].filter(() => chance(0.5)).sort(() => rnd() - 0.5);
   if (chance(0.3)) c.pathLevels = pick([1, 2, 3, 'full', 4]);
   if (chance(0.2)) c.showSeparators = true;
   if (chance(0.2)) Object.assign(c, { maxWidth: pick([30, 60, 100, 0.5]), forceMaxWidth: chance(0.5) });

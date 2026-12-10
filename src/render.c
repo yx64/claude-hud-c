@@ -1869,7 +1869,7 @@ static int compact_lines(us *lines) {
     int nup = usage_parts(true, (Align){0}, up);
     for (int i = 0; i < nup; i++) ADD(up[i], -1);
     if (CF->d.show_session_tokens) ADD(session_tokens_summary(CAT(t(T_TOK), US(":"))), -1);
-    ADD(compactions_part(), -1);
+    ADD(compactions_part(), SEG_COMPACTIONS);
     ADD(advisor_part(), SEG_ADVISOR);
     ADD(duration_part(), SEG_DURATION);
     ADD(session_time_line(), -1);
