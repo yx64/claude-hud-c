@@ -118,7 +118,8 @@ architecture.
   `KERNEL32.dll` only.
 - **Linux**: the executable is linked statically: it runs whatever glibc the machine has, and no refresh spends time
   loading the C library.
-- **macOS**: 11 or later. Tested in CI only; no one has used it day to day on a Mac yet.
+- **macOS**: 11 or later. Tested in CI, and on an Apple silicon Mac against upstream (the case groups and the fuzz and
+  cache comparisons); no one has used it day to day on a Mac yet.
 
 ## Install
 
