@@ -89,7 +89,8 @@ typedef struct {
         int context_value;
         bool show_config_counts, show_cost, show_routed_cost, show_daily_cost, show_weekly_cost, show_duration, show_speed;
         bool show_token_breakdown, show_usage, usage_remaining, usage_bar, show_reset_label, usage_compact, show_model_scoped, usage_pace;
-        bool show_tools, show_skills, show_mcp, show_agents, show_todos, show_session_name, show_auth, show_auth_user;
+        bool show_tools, show_skills, show_mcp, show_agents, show_todos, show_session_name, show_auth, show_auth_user,
+            auth_user_full_email;
         double tool_name_max, tools_max_visible, skills_max_visible, auth_user_length;
         bool show_cc_version, show_effort, show_agent_effort, show_memory, show_prompt_cache, show_cache_hit_rate, show_session_tokens;
         bool show_output_style, show_session_start, show_last_response, show_compactions;
@@ -145,8 +146,8 @@ typedef struct {
     double today, week;
     bool has_usage;
     Usage usage;
-    bool has_auth_method, has_auth_user;
-    us auth_method, auth_user;
+    bool has_auth_method, has_auth_user, has_auth_email;
+    us auth_method, auth_user, auth_email;
     bool has_memory;
     double mem_total, mem_used, mem_percent;
     bool has_speed;

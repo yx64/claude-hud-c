@@ -256,8 +256,9 @@ static const Key KEYS[] = {
     K("display", "showMcp", R_BOOL), K("display", "toolNameMaxLength", R_WHOLE), K("display", "toolsMaxVisible", R_WHOLE),
     K("display", "skillsMaxVisible", R_WHOLE), K("display", "showAgents", R_BOOL), K("display", "showTodos", R_BOOL),
     K("display", "showSessionName", R_BOOL), K("display", "showAuth", R_BOOL), K("display", "showAuthUser", R_BOOL),
-    K("display", "authUserLength", R_WHOLE), K("display", "showClaudeCodeVersion", R_BOOL), K("display", "showEffortLevel", R_BOOL),
-    ONE("display", "effortFormat", EFFORT_FORMATS), K("display", "showAgentEffort", R_BOOL), K("display", "mergeGroups", R_GROUPS),
+    K("display", "authUserFullEmail", R_BOOL), K("display", "authUserLength", R_WHOLE), K("display", "showClaudeCodeVersion", R_BOOL),
+    K("display", "showEffortLevel", R_BOOL), ONE("display", "effortFormat", EFFORT_FORMATS), K("display", "showAgentEffort", R_BOOL),
+    K("display", "mergeGroups", R_GROUPS),
     K("display", "rightAlign", R_ELEMENTS), K("display", "showMemoryUsage", R_BOOL), K("display", "showPromptCache", R_BOOL),
     K("display", "showCacheHitRate", R_BOOL), K("display", "showSessionTokens", R_BOOL), K("display", "showOutputStyle", R_BOOL),
     K("display", "showSessionStartDate", R_BOOL), K("display", "showLastResponseAt", R_BOOL), K("display", "showCompactions", R_BOOL),
@@ -533,6 +534,7 @@ void load_config(Config *c, us claude_dir, us home) {
     B(show_session_name, "showSessionName", false);
     B(show_auth, "showAuth", false);
     B(show_auth_user, "showAuthUser", false);
+    B(auth_user_full_email, "authUserFullEmail", false);
     d->auth_user_length = count(get(display, "authUserLength"), 8);
     B(show_cc_version, "showClaudeCodeVersion", false);
     B(show_effort, "showEffortLevel", false);

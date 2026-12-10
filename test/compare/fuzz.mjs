@@ -199,7 +199,7 @@ const DISPLAY = {
   showDuration: B, showTokenBreakdown: B, showUsage: B, usageValue: ['percent', 'remaining'], usagePace: B,
   usageBarEnabled: B, showResetLabel: B, usageCompact: B, showModelScopedUsage: B,
   showTools: B, showSkills: B, showMcp: B, toolNameMaxLength: [0, 1, 5, 20, 2.5], toolsMaxVisible: [0, 1, 4, 10], skillsMaxVisible: [0, 1, 4],
-  showAgents: B, showAgentEffort: B, showTodos: B, showSessionName: B, showAuth: B, showAuthUser: B,
+  showAgents: B, showAgentEffort: B, showTodos: B, showSessionName: B, showAuth: B, showAuthUser: B, authUserFullEmail: B,
   authUserLength: [0, 3, 5, 8], showClaudeCodeVersion: B, showEffortLevel: B, effortFormat: ['full', 'symbol', 'text'],
   showPromptCache: B, showCacheHitRate: B, showSessionTokens: B, showOutputStyle: B, showMemoryUsage: B, showSpeed: B,
   showSessionStartDate: B, showLastResponseAt: B, showCompactions: B,
@@ -227,7 +227,12 @@ function usageSnapshot(now) {
   return pick([JSON.stringify(s), JSON.stringify(s), 'null', '{bad']);
 }
 
+const ACCOUNTS = [{}, { emailAddress: 'some.one@example.com' }, { emailAddress: '@example.com' }, { emailAddress: 'no-at-sign' },
+  { emailAddress: 'é😀'.repeat(70) + '@example.com' }, { emailAddress: '\x1b[31mred\x1b[0m@x.io' }, { emailAddress: '  ' }];
+
 function config(sb, now) {
+  const account = { organizationType: 'claude_team_plan', organizationRateLimitTier: 'tier_5X', ...(chance(0.8) ? { displayName: 'Some😀one 中文' } : {}), ...pick(ACCOUNTS) };
+  fs.writeFileSync(path.join(sb.cfg, '.claude.json'), JSON.stringify({ oauthAccount: account }));
   const display = {};
   for (const [k, v] of Object.entries(DISPLAY)) if (chance(0.7)) display[k] = pick(v);
   if (chance(0.3)) {
@@ -301,7 +306,6 @@ function sandbox(k) {
     fs.writeFileSync(path.join(cfg, 'settings.json'), JSON.stringify({ hooks: { A: [], B: [] }, mcpServers: { x: {} } }));
     fs.writeFileSync(path.join(proj, '.mcp.json'), JSON.stringify({ mcpServers: { p: {}, q: {} } }));
     fs.mkdirSync(path.join(proj, '.jj'));
-    fs.writeFileSync(path.join(cfg, '.claude.json'), JSON.stringify({ oauthAccount: { organizationType: 'claude_team_plan', organizationRateLimitTier: 'tier_5X', displayName: 'Some😀one 中文' } }));
   }
   return { proj, cfg, moved: path.join(workDir, `f${k}`, 'moved'), cache: path.join(workDir, `f${k}`, 'hud-cache'), usageIn: path.join(proj, 'usage-in.json'), usageOut: path.join(proj, 'usage-out.json') };
 }

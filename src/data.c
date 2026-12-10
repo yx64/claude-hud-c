@@ -240,6 +240,7 @@ void read_auth(Ctx *ctx) {
     us email, name;
     if (auth_value(acct, "emailAddress", &email)) {
         int32_t at = us_find_ch(email, '@', 0);
+        ctx->has_auth_email = true, ctx->auth_email = email;
         ctx->auth_user = at < 0 ? email : us_slice(email, 0, at);
         ctx->has_auth_user = ctx->auth_user.n > 0;
     } else if (auth_value(acct, "displayName", &name)) {

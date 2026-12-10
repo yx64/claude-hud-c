@@ -1022,8 +1022,9 @@ static us auth_part(void) {
     us parts[2];
     int n = 0;
     if (CF->d.show_auth && C->has_auth_method) parts[n++] = C->auth_method;
-    if (CF->d.show_auth_user && C->has_auth_user) {
-        us u = C->auth_user;
+    bool full = CF->d.auth_user_full_email && C->has_auth_email;
+    if (CF->d.show_auth_user && (full || C->has_auth_user)) {
+        us u = full ? C->auth_email : C->auth_user;
         double max = CF->d.auth_user_length;
         if (max > 0 && u.n > max) u = CAT(truncate_string(u, max, US_EMPTY), US("…"));
         parts[n++] = u;
