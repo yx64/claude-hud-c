@@ -249,6 +249,7 @@ static const char *const MODEL_FORMATS[] = {"full", "compact", "short"};
 static const char *const MODEL_SOURCES[] = {"auto", "stdin", "transcript"};
 static const char *const TIME_FORMATS[] = {"relative", "absolute", "both", "elapsed", "elapsedAndAbsolute"};
 static const char *const HOUR_CYCLES[] = {"auto", "h11", "h12", "h23", "h24"};
+static const char *const PROMPT_CACHE_FORMATS[] = {"absolute", "relative"};
 static const char *const POSITIONS[] = {"first", "last"};
 static const char *const WEEKLY_COST_PERIODS[] = {"quota", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"};
 
@@ -287,6 +288,7 @@ static const Key KEYS[] = {
     K("display", "showEffortLevel", R_BOOL), ONE("display", "effortFormat", EFFORT_FORMATS), K("display", "showAgentEffort", R_BOOL),
     K("display", "mergeGroups", R_GROUPS),
     K("display", "rightAlign", R_ELEMENTS), K("display", "showMemoryUsage", R_BOOL), K("display", "showPromptCache", R_BOOL),
+    ONE("display", "promptCacheFormat", PROMPT_CACHE_FORMATS),
     K("display", "showCacheHitRate", R_BOOL), K("display", "showSessionTokens", R_BOOL), K("display", "showLastTurnTokens", R_BOOL),
     K("display", "showOutputStyle", R_BOOL), K("display", "showSessionStartDate", R_BOOL), K("display", "showLastResponseAt", R_BOOL),
     K("display", "showCompactions", R_BOOL),
@@ -577,6 +579,7 @@ void load_config(Config *c, us claude_dir, us home) {
     B(show_agent_effort, "showAgentEffort", false);
     B(show_memory, "showMemoryUsage", false);
     B(show_prompt_cache, "showPromptCache", false);
+    d->prompt_cache_relative = ONE_OF(get(display, "promptCacheFormat"), PROMPT_CACHE_FORMATS, 0) == 1;
     B(show_cache_hit_rate, "showCacheHitRate", false);
     B(show_session_tokens, "showSessionTokens", false);
     B(show_last_turn_tokens, "showLastTurnTokens", false);

@@ -1008,7 +1008,7 @@ static us duration_part(void) {  // formatSessionDuration(cost.total_duration_ms
     if (!is_finite_num(d) || jnum(d) < 0) return US_EMPTY;
     double mins = floor(jnum(d) / 60000);
     us text = mins < 1 ? US("<1m") : mins < 60 ? CAT(num(mins), US("m")) : CAT(num(floor(mins / 60)), US("h "), num(fmod(mins, 60)), US("m"));
-    return label(CAT(US("⏱️  "), text));
+    return label(CAT(US("⏱ "), text));
 }
 
 static us format_usd(double v) {
@@ -1376,7 +1376,11 @@ static us environment_line(void) {
     return join(parts, n, US(" | "));
 }
 
-// The expiry time rather than a countdown: between turns the statusline isn't repainted.
+// Seconds only up to 59000 ms: past that minutes, rounded up, so that `60s` never shows.
+static us format_time_left(double ms) { return ms <= 59000 ? CAT(num(ceil(ms / 1000)), US("s")) : format_duration(ms); }
+
+// The expiry time by default rather than a countdown: between turns the statusline isn't repainted unless
+// statusLine.refreshInterval is set.
 static us prompt_cache_line(void) {
     jv cache = sget("prompt_cache", nullptr);
     if (!CF->d.show_prompt_cache || !jtruthy(jget(cache, "caching_observed"))) return US_EMPTY;
@@ -1395,9 +1399,11 @@ static us prompt_cache_line(void) {
             for (size_t i = 0; i < countof(proto); i++)
                 if (jstr_eq(ttl, proto[i])) UNSUPPORTED("prompt cache ttl named like an Object.prototype member");
         }
-        if (fabs(expires) > 8.64e15) UNSUPPORTED("prompt cache expiry out of range");
+        // Only the clock time makes a Date of the expiry.
+        if (!CF->d.prompt_cache_relative && fabs(expires) > 8.64e15) UNSUPPORTED("prompt cache expiry out of range");
         double warn = fmax(60, floor(secs / 5)) * 1000;
-        us until = CAT(US("⏱ "), format_absolute(trunc(expires), T_UNTIL_TIME));
+        us when = CF->d.prompt_cache_relative ? format_time_left(remaining) : format_absolute(trunc(expires), T_UNTIL_TIME);
+        us until = CAT(US("⏱ "), when);
         value = remaining <= warn ? c_warning(until) : CAT(context_color(0, 70, 85), until, RESET);
     }
     return CAT(label(t(T_PROMPT_CACHE)), US(" "), value);

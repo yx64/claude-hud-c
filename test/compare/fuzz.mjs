@@ -228,7 +228,7 @@ const DISPLAY = {
   showTools: B, showSkills: B, showMcp: B, toolNameMaxLength: [0, 1, 5, 20, 2.5], toolsMaxVisible: [0, 1, 4, 10], skillsMaxVisible: [0, 1, 4],
   showAgents: B, showAgentEffort: B, showTodos: B, showSessionName: B, showAuth: B, showAuthUser: B, authUserFullEmail: B,
   authUserLength: [0, 3, 5, 8], showClaudeCodeVersion: B, showEffortLevel: B, effortFormat: ['full', 'symbol', 'text'],
-  showPromptCache: B, showCacheHitRate: B, showSessionTokens: B, showLastTurnTokens: B, showOutputStyle: B, showMemoryUsage: B, showSpeed: B,
+  showPromptCache: B, promptCacheFormat: ['absolute', 'relative', 'relative', 'Relative'], showCacheHitRate: B, showSessionTokens: B, showLastTurnTokens: B, showOutputStyle: B, showMemoryUsage: B, showSpeed: B,
   showSessionStartDate: B, showLastResponseAt: B, showCompactions: B,
   contextWarningThreshold: [70, 0, 100, -5], contextCriticalThreshold: [85, 1], usageThreshold: [0, 50],
   usageWarningThreshold: [75, 0, 50, 100, 150, 'x'], usageCriticalThreshold: [90, 0, 60, 100, -5, null], sevenDayThreshold: [80, 0], environmentThreshold: [0, 20],
@@ -314,7 +314,7 @@ function stdin(tp, cwd, now) {
     if (chance(0.8)) s.rate_limits.five_hour = { used_percentage: pick([0, 12.4, 74.5, 75, 89.5, 90, 100, 120]), resets_at: sec + pick([-10, 30, 3600, 9000, 17000]) };
     if (chance(0.6)) s.rate_limits.seven_day = { used_percentage: pick([0, 50, 80, 99, 100]), resets_at: sec + pick([60, 400000, 600000]) };
   }
-  if (chance(0.5)) s.prompt_cache = { caching_observed: pick([true, false, 1]), warm: pick([true, false]), expires_at: sec + pick([-5, 30, 100, 250, 3000]),
+  if (chance(0.5)) s.prompt_cache = { caching_observed: pick([true, false, 1]), warm: pick([true, false]), expires_at: chance(0.02) ? pick([1e300, -1e300]) : sec + pick([-5, 0.0004, 30, 59, 59.001, 60, 100, 250, 3000, 3900, 200000]),
     ttl: pick(['5m', '1h', undefined, 'x']), hit_ratio: pick([0, 0.5, 0.99999, 1.2, undefined]) };
   if (chance(0.6)) s.effort = pick([{ level: 'high' }, { level: 'MAX ' }, { level: '' }, { level: 'weird' }, 'high', { level: 'ultracode' }, { level: 'e'.repeat(31) + '😀' }]);
   if (chance(0.3)) s.workspace = { added_dirs: Array.from({ length: int(0, 7) }, () => pick([...DIRS, '', 'C:\\x\\', '\\\\'])) };

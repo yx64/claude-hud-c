@@ -98,7 +98,7 @@ typedef struct {
             auth_user_full_email;
         double tool_name_max, tools_max_visible, skills_max_visible, auth_user_length;
         bool show_cc_version, show_effort, show_agent_effort, show_memory, show_prompt_cache, show_cache_hit_rate, show_session_tokens,
-            show_last_turn_tokens;
+            show_last_turn_tokens, prompt_cache_relative;
         bool show_output_style, show_session_start, show_last_response, show_compactions;
         int effort_format;
         double ctx_warn, ctx_crit, usage_threshold, usage_warn, usage_crit, seven_day_threshold, env_threshold;

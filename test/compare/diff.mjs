@@ -136,7 +136,7 @@ const CONFIG_VARIANTS = [
     gitStatus: { enabled: true, showAheadBehind: true, showFileStats: true, showWorktree: true, branchOverflow: 'wrap', protectedBranches: ['main', 'feat/中文-x'] },
     display: { ...realConfig.display, timeFormat: 'absolute', hourCycle: 'h12', showClockSeconds: true, usageCompact: true, effortFormat: 'symbol',
       mergeGroups: [['context', 'usage', 'promptCache'], ['tools', 'todos']], rightAlign: ['usage', 'todos'], contextValue: 'remaining', usageValue: 'remaining',
-      showMemoryUsage: true, showCacheHitRate: true } },
+      showMemoryUsage: true, showCacheHitRate: true, showPromptCache: true, promptCacheFormat: 'relative' } },
   { ...realConfig, pathLevels: 'full', maxWidth: 70, forceMaxWidth: true, lineLayout: 'compact', gitStatus: { enabled: true, showFileStats: true, protectedBranches: [' feat/中文-x', 'feat'] },
     display: { ...realConfig.display, timeFormat: 'elapsedAndAbsolute', hourCycle: 'h24', usageBarEnabled: false, showSpeed: true,
       showResetLabel: false, effortFormat: 'text', modelSource: 'auto', showAdvisor: true, advisorOverride: '', contextWarningThreshold: 5, contextCriticalThreshold: 10,
