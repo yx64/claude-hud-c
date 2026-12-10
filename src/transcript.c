@@ -180,7 +180,7 @@ void parser_compact(Parser *s) {
     }
     // Nothing refers to the entries of these by position (skills and mcp delete none, so nothing changes
     // for them).
-    omap *plain[] = {&s->skills, &s->mcp, &s->completions, &s->usage, &s->task_idx, &s->agent_ids};
+    omap *plain[] = {&s->skills, &s->mcp, &s->completions, &s->usage, &s->task_idx, &s->agent_ids, &s->turn};
     for (size_t i = 0; i < countof(plain); i++)
         if (plain[i]->alive < plain[i]->n) om_compact(plain[i]);
 }
@@ -546,6 +546,11 @@ static void assistant(Parser *s, jv e, double at) {
     }
     double u[4] = {count(jget(raw, "input_tokens")), count(jget(raw, "output_tokens")),
                    count(jget(raw, "cache_creation_input_tokens")), count(jget(raw, "cache_read_input_tokens"))};
+    if (s->turn_pending) {
+        s->turn_pending = false;
+        s->turn = (omap){0};
+        memset(s->turn_settled, 0, sizeof s->turn_settled);
+    }
     // A main-conversation request always sends some context, so zero is a placeholder: gateways that write
     // one record per content block give thinking blocks all-zero usage. The last real size stays.
     double context = u[0] + u[2] + u[3];
@@ -559,9 +564,14 @@ static void assistant(Parser *s, jv e, double at) {
         bool created;
         om_ent *en = om_put(&s->usage, k, kn, &created);
         for (int i = 0; i < 4; i++) en->d[i] = created ? u[i] : fmax(en->d[i], u[i]);
+        om_put(&s->turn, k, kn, nullptr);
         if (s->usage.alive > 4096) {
-            om_ent *oldest = om_oldest(&s->usage);
+            om_ent *oldest = om_oldest(&s->usage), *in_turn = om_get(&s->turn, oldest->k, oldest->kn);
             for (int i = 0; i < 4; i++) s->settled[i] += oldest->d[i];
+            if (in_turn) {
+                om_del(&s->turn, in_turn);
+                for (int i = 0; i < 4; i++) s->turn_settled[i] += oldest->d[i];
+            }
             om_del(&s->usage, oldest);
         }
         return;
@@ -569,9 +579,25 @@ static void assistant(Parser *s, jv e, double at) {
     // Without an id, only an identical record right after the previous one is a duplicate.
     bool same = s->has_idless && memcmp(s->idless, u, sizeof u) == 0;
     if (!same)
-        for (int i = 0; i < 4; i++) s->settled[i] += u[i];
+        for (int i = 0; i < 4; i++) s->settled[i] += u[i], s->turn_settled[i] += u[i];
     memcpy(s->idless, u, sizeof u);
     s->has_idless = true;
+}
+
+// A main-conversation user turn starts a new turn, unless it is a tool result, a compaction's summary, or a
+// background task's notification: those continue the turn already running.
+static bool is_prompt(jv e, jv type, jv content) {
+    if (!jstr_eq(type, "user") || jis_true(jget(e, "isSidechain")) || jis_true(jget(e, "isMeta")) || jis_true(jget(e, "isCompactSummary")) ||
+        jstr_eq(jget(jget(e, "origin"), "kind"), "task-notification"))
+        return false;
+    if (jis_str(content)) return true;
+    if (!jis_arr(content)) return false;
+    size_t idx, max;
+    jv block;
+    yyjson_arr_foreach(content, idx, max, block) {
+        if (jstr_eq(jget(block, "type"), "tool_result")) return false;
+    }
+    return true;
 }
 
 // A tool line without a time takes the clock of the refresh that parses it, the one the rest of the refresh
@@ -590,6 +616,7 @@ static void on_line(Parser *s, jv e, double now) {
     if (jstr_eq(type, "assistant")) assistant(s, e, at);
     else s->has_idless = false;
     jv msg = jget(e, "message"), content = jget(msg, "content");
+    if (is_prompt(e, type, content)) s->turn_pending = true;
     if (jstr_eq(type, "user") && jis_str(content)) {
         static const char pre[] = "<local-command-stdout>Set effort level to ";
         const char *c = yyjson_get_str(content);
@@ -850,6 +877,13 @@ void parse_transcript(us path, double now, Transcript *r) {
         if (s.usage.e[i].alive)
             for (int k = 0; k < 4; k++) tot[k] += s.usage.e[i].d[k];
     r->tok_in = tot[0], r->tok_out = tot[1], r->tok_cc = tot[2], r->tok_cr = tot[3];
+    memcpy(tot, s.turn_settled, sizeof tot);
+    for (int32_t i = 0; i < s.turn.n; i++) {
+        om_ent *u = s.turn.e[i].alive ? om_get(&s.usage, s.turn.e[i].k, s.turn.e[i].kn) : nullptr;
+        if (u)
+            for (int k = 0; k < 4; k++) tot[k] += u->d[k];
+    }
+    r->turn_in = tot[0], r->turn_out = tot[1], r->turn_cc = tot[2], r->turn_cr = tot[3];
 }
 // ---- addSubagentEfforts ----
 

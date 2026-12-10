@@ -287,10 +287,12 @@ static const Key KEYS[] = {
     K("display", "showEffortLevel", R_BOOL), ONE("display", "effortFormat", EFFORT_FORMATS), K("display", "showAgentEffort", R_BOOL),
     K("display", "mergeGroups", R_GROUPS),
     K("display", "rightAlign", R_ELEMENTS), K("display", "showMemoryUsage", R_BOOL), K("display", "showPromptCache", R_BOOL),
-    K("display", "showCacheHitRate", R_BOOL), K("display", "showSessionTokens", R_BOOL), K("display", "showOutputStyle", R_BOOL),
-    K("display", "showSessionStartDate", R_BOOL), K("display", "showLastResponseAt", R_BOOL), K("display", "showCompactions", R_BOOL),
+    K("display", "showCacheHitRate", R_BOOL), K("display", "showSessionTokens", R_BOOL), K("display", "showLastTurnTokens", R_BOOL),
+    K("display", "showOutputStyle", R_BOOL), K("display", "showSessionStartDate", R_BOOL), K("display", "showLastResponseAt", R_BOOL),
+    K("display", "showCompactions", R_BOOL),
     K("display", "contextWarningThreshold", R_PERCENT), K("display", "contextCriticalThreshold", R_PERCENT),
-    K("display", "usageThreshold", R_PERCENT), K("display", "sevenDayThreshold", R_PERCENT), K("display", "environmentThreshold", R_PERCENT),
+    K("display", "usageThreshold", R_PERCENT), K("display", "usageWarningThreshold", R_PERCENT), K("display", "usageCriticalThreshold", R_PERCENT),
+    K("display", "sevenDayThreshold", R_PERCENT), K("display", "environmentThreshold", R_PERCENT),
     K("display", "externalUsagePath", R_PATH), K("display", "externalUsageWritePath", R_PATH),
     K("display", "externalUsageFreshnessMs", R_WHOLE), ONE("display", "modelFormat", MODEL_FORMATS), TEXT("display", "modelOverride", 80),
     ONE("display", "modelSource", MODEL_SOURCES), K("display", "showProvider", R_BOOL), TEXT("display", "providerName", 40),
@@ -577,6 +579,7 @@ void load_config(Config *c, us claude_dir, us home) {
     B(show_prompt_cache, "showPromptCache", false);
     B(show_cache_hit_rate, "showCacheHitRate", false);
     B(show_session_tokens, "showSessionTokens", false);
+    B(show_last_turn_tokens, "showLastTurnTokens", false);
     B(show_output_style, "showOutputStyle", false);
     B(show_session_start, "showSessionStartDate", false);
     B(show_last_response, "showLastResponseAt", false);
@@ -584,6 +587,8 @@ void load_config(Config *c, us claude_dir, us home) {
     d->ctx_warn = clamp100(get(display, "contextWarningThreshold"), 70);
     d->ctx_crit = clamp100(get(display, "contextCriticalThreshold"), 85);
     d->usage_threshold = clamp100(get(display, "usageThreshold"), 0);
+    d->usage_warn = clamp100(get(display, "usageWarningThreshold"), 75);
+    d->usage_crit = clamp100(get(display, "usageCriticalThreshold"), 90);
     d->seven_day_threshold = clamp100(get(display, "sevenDayThreshold"), 80);
     d->env_threshold = clamp100(get(display, "environmentThreshold"), 0);
     d->external_usage_path = usage_path(get(display, "externalUsagePath"), home);

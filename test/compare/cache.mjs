@@ -7,7 +7,8 @@
 // its size (see grow). Then the cases where a saved state must not be taken up: the file rewritten
 // in its first bytes or just before the offset, replaced by another file, cut shorter, the state file
 // damaged or cut short; two transcripts with one file name, whose states share a name; plus an
-// unsupported case inside the saved part, and a line that takes the clock. A file rewritten in place
+// unsupported case inside the saved part, a line that takes the clock, and the latest turn's tokens cut inside
+// and between turns, and past the message ids tracked. A file rewritten in place
 // keeps its identity and length, which upstream takes for an unchanged one: there the reference parses
 // from the start, which is what the port does. Usage:
 //   node cache.mjs <HudTestExe> <Reference> <WorkDir> [maxRealTranscripts]
@@ -28,7 +29,8 @@ const cfg = path.join(workDir, 'claude');
 fs.mkdirSync(path.join(cfg, 'plugins', 'claude-hud'), { recursive: true });
 fs.writeFileSync(path.join(cfg, 'plugins', 'claude-hud', 'config.json'), JSON.stringify({
   gitStatus: { enabled: false },
-  display: { showTools: true, showSkills: true, showMcp: true, showAgents: true, showTodos: true, showSessionTokens: true, showCompactions: true,
+  display: { showTools: true, showSkills: true, showMcp: true, showAgents: true, showTodos: true, showSessionTokens: true, showLastTurnTokens: true,
+    showCompactions: true,
     showAdvisor: true, showSessionStartDate: true, showLastResponseAt: true, showEffortLevel: true, showConfigCounts: true, modelSource: 'auto',
     toolsMaxVisible: 0, skillsMaxVisible: 0 },
 }));
@@ -166,6 +168,9 @@ function syntheticLines(n, t0 = Date.parse('2026-10-10T10:00:00Z')) {
         message: { role: 'user', content: `<task-notification><tool-use-id>toolu_${i - 1}</tool-use-id><task-id>k${i}</task-id></task-notification>` } });
     }
     if (i % 17 === 3) lines.push({ type: 'user', timestamp: ts(i), message: { content: `<local-command-stdout>Set effort level to ${i % 2 ? 'ultracode' : 'max'} (x)` } });
+    // Prompts start turns, between the two records of one message id at times; the others continue the turn.
+    if (i % 7 === 4) lines.push({ type: 'user', timestamp: ts(i), message: { content: i % 14 === 4 ? `prompt ${i}` : [{ type: 'text', text: `prompt ${i}` }] } });
+    if (i % 9 === 7) lines.push({ type: 'user', timestamp: ts(i), [i % 2 ? 'isMeta' : 'isCompactSummary']: true, message: { content: `not a prompt ${i}` } });
     if (i % 6 === 1) lines.push({ type: 'assistant', timestamp: ts(i), message: { usage: { input_tokens: 5, output_tokens: 5 } } });
     if (i % 5 === 3) lines.push({ type: 'last-prompt', lastPrompt: `p ${i}` });
   }
@@ -308,6 +313,50 @@ function rewriteAt(bytes, needle, at, lo, hi) {
   const bytes = synthetic(lines, () => '\n');
   const lineStart = bytes.indexOf(Buffer.from(JSON.stringify(timeless)));
   await grow('timeless', bytes, [Math.floor(lineStart / 2), lineStart + 10, bytes.length], 60000);
+}
+
+// The latest turn's tokens across turns: cut inside a prompt, right after it while the turn is pending, inside
+// and after the response that starts the next turn.
+{
+  const lines = syntheticLines(24);
+  const bytes = synthetic(lines, () => '\n');
+  const cuts = new Set([bytes.length]);
+  for (const l of lines) {
+    if (l.type !== 'user' || l.isMeta || l.isCompactSummary || l.origin || l.message.content?.[0]?.type === 'tool_result') continue;
+    const start = bytes.indexOf(Buffer.from(JSON.stringify(l)));
+    const end = bytes.indexOf(0x0a, start) + 1;
+    const next = bytes.indexOf(Buffer.from('"usage"'), end);
+    const nextEnd = bytes.indexOf(0x0a, next) + 1;
+    [start + 7, end, next, nextEnd].forEach((c) => c > 0 && cuts.add(c));
+  }
+  await grow('turns', bytes, [...cuts].sort((a, b) => a - b));
+}
+
+// More message ids than are tracked: the oldest are evicted while the turn still holds them, first in a turn
+// longer than what is tracked, then in a turn that logged them again, and the state is saved and resumed on
+// either side of each.
+{
+  const t0 = Date.parse('2026-10-10T08:00:00Z');
+  const ts = (i) => new Date(t0 + i * 1000).toISOString();
+  const usage = (i) => ({ input_tokens: i % 7, output_tokens: 10 + (i % 13), cache_read_input_tokens: 1000 + i });
+  const lines = [];
+  const at = {};
+  for (let i = 0; i < 4170; i++) {
+    if (i === 4110 || i === 4125) at[`prompt ${i}`] = lines.push({ type: 'user', timestamp: ts(i), message: { content: `prompt ${i}` } });
+    if (i === 4126) {
+      at.relogged = lines.length;
+      for (let k = 40; k < 60; k++) lines.push({ type: 'assistant', timestamp: ts(i), message: { id: `msg_e${k}`, usage: usage(k + 1) } });
+    }
+    at[i] = lines.length;
+    lines.push({ type: 'assistant', timestamp: ts(i), message: { id: `msg_e${i}`, usage: usage(i) } });
+    if (i % 500 === 250) lines.push({ type: 'assistant', timestamp: ts(i), message: { usage: usage(i) } });
+  }
+  const bytes = synthetic(lines, () => '\n');
+  const starts = [0];
+  for (let j = 0; j < bytes.length; j++) if (bytes[j] === 0x0a) starts.push(j + 1);
+  const cuts = [starts[at[2000]], starts[at[4096]], starts[at[4097]], starts[at['prompt 4110']] - 9, starts[at['prompt 4110']],
+    starts[at['prompt 4125']], starts[at.relogged + 10] + 20, starts[at[4126]], starts[at[4145]], bytes.length];
+  await grow('evicted', bytes, cuts);
 }
 
 const report = path.join(workDir, 'cache-report.json');

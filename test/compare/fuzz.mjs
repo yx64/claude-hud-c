@@ -107,11 +107,14 @@ function entry() {
     if (chance(0.1)) e.advisorModel = pick(MODELS);
   } else if (r < 0.75) {
     e.type = 'user';
+    if (chance(0.05)) e.isMeta = pick([true, 1, 'true']);
+    if (chance(0.05)) e.isCompactSummary = pick([true, false]);
     if (chance(0.3)) {
       e.message = { content: pick(['hi', '<command-name>/x', '<local-command-stdout>Set effort level to ultracode', '<local-command-stdout>Set effort level to high',
         '<local-command-stdout>Set effort level to ultracodeX', pick(TEXT)]) };
     } else {
-      e.message = { content: Array.from({ length: int(1, 3) }, () => (chance(0.7) ? block() : { type: 'text', text: pick(['<command-message>x', 'plain', pick(TEXT)]) })) };
+      e.message = { content: Array.from({ length: int(1, 3) }, () => (chance(0.7) ? block() : chance(0.05) ? pick([null, 5, 'tool_result', []])
+        : { type: 'text', text: pick(['<command-message>x', 'plain', pick(TEXT)]) })) };
       if (chance(0.3)) e.toolUseResult = { resolvedModel: pick(MODELS), isAsync: chance(0.3), status: pick(['async_launched', 'done']) };
       if (e.toolUseResult && chance(0.5)) {
         const id = pick([`a${int(1, 9)}`, 'a-b_c', '', 5, 'bad id']);
@@ -163,6 +166,20 @@ function longRun(lines) {
   for (const id of first) lines.push(JSON.stringify({ type: 'user', timestamp: iso(), message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true }] } }));
 }
 
+// More message ids than the parser tracks, over a few turns: the oldest are evicted, some while the latest
+// turn holds them, as one turn runs longer than what is tracked or logs early ids again.
+function usageRun(lines) {
+  const n = int(4097, 4200), prompts = new Set([int(0, n), int(4000, n), int(4050, n)]);
+  for (let i = 0; i < n; i++) {
+    if (prompts.has(i)) {
+      lines.push(JSON.stringify({ type: 'user', timestamp: iso(), message: { content: 'go on' } }));
+      for (let k = 0, m = int(0, 40), from = int(0, 200); k < m; k++)
+        lines.push(JSON.stringify({ type: 'assistant', timestamp: iso(), message: { id: `msg_r${from + k}`, usage: { output_tokens: int(0, 900) } } }));
+    }
+    lines.push(JSON.stringify({ type: 'assistant', message: { id: `msg_r${i}`, usage: { input_tokens: int(0, 9), output_tokens: int(0, 900), cache_read_input_tokens: int(0, 9e4) } } }));
+  }
+}
+
 function transcript() {
   ids.length = 0;
   agentIds.length = 0;
@@ -174,6 +191,7 @@ function transcript() {
     else if (r < 0.03) lines.push('   ');
     else if (r < 0.04) lines.push(pick(['null', '5', '[]', '"str"', '{"type":"assistant"', '{bad json}', '[{"type":"assistant"}]']));
     else if (r < 0.045) longRun(lines);
+    else if (r < 0.0455) usageRun(lines);
     else lines.push(JSON.stringify(entry()));
   }
   let text = join(lines);
@@ -210,9 +228,10 @@ const DISPLAY = {
   showTools: B, showSkills: B, showMcp: B, toolNameMaxLength: [0, 1, 5, 20, 2.5], toolsMaxVisible: [0, 1, 4, 10], skillsMaxVisible: [0, 1, 4],
   showAgents: B, showAgentEffort: B, showTodos: B, showSessionName: B, showAuth: B, showAuthUser: B, authUserFullEmail: B,
   authUserLength: [0, 3, 5, 8], showClaudeCodeVersion: B, showEffortLevel: B, effortFormat: ['full', 'symbol', 'text'],
-  showPromptCache: B, showCacheHitRate: B, showSessionTokens: B, showOutputStyle: B, showMemoryUsage: B, showSpeed: B,
+  showPromptCache: B, showCacheHitRate: B, showSessionTokens: B, showLastTurnTokens: B, showOutputStyle: B, showMemoryUsage: B, showSpeed: B,
   showSessionStartDate: B, showLastResponseAt: B, showCompactions: B,
-  contextWarningThreshold: [70, 0, 100, -5], contextCriticalThreshold: [85, 1], usageThreshold: [0, 50], sevenDayThreshold: [80, 0], environmentThreshold: [0, 20],
+  contextWarningThreshold: [70, 0, 100, -5], contextCriticalThreshold: [85, 1], usageThreshold: [0, 50],
+  usageWarningThreshold: [75, 0, 50, 100, 150, 'x'], usageCriticalThreshold: [90, 0, 60, 100, -5, null], sevenDayThreshold: [80, 0], environmentThreshold: [0, 20],
   modelFormat: ['full', 'compact', 'short'], modelOverride: ['', 'Custom │ Model', 'M'.repeat(79) + '😀'], modelSource: ['stdin', 'transcript', 'auto'], showProvider: B,
   providerName: ['', 'Prov', '  ', 'P'.repeat(39) + '😀'], customLine: ['', 'custom | line 中文', 'C'.repeat(79) + '🇬🇧'], customLinePosition: ['first', 'last'],
   timeFormat: ['relative', 'absolute', 'both', 'elapsed', 'elapsedAndAbsolute'], hourCycle: ['auto', 'h11', 'h12', 'h23', 'h24'],

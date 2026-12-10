@@ -129,7 +129,8 @@ const CONFIG_VARIANTS = [
   { ...realConfig, display: { ...realConfig.display, timeFormat: 'relative', hourCycle: 'auto', contextValue: 'tokens', showSessionName: true,
     showLastResponseAt: true, showSessionStartDate: true, showOutputStyle: true, showAuthUser: true, toolsMaxVisible: 0, toolNameMaxLength: 6,
     modelFormat: 'short', showProvider: true, customLine: 'hello │ world', addedDirsLayout: 'line', showWeeklyCost: true, showCacheHitRate: true,
-    usagePace: true, skillsMaxVisible: 1 }, showSeparators: true, pathLevels: 2 },
+    usagePace: true, skillsMaxVisible: 1, showLastTurnTokens: true, usageWarningThreshold: 40, usageCriticalThreshold: 80 }, showSeparators: true, pathLevels: 2,
+    ...(realConfig.elementOrder && { elementOrder: [...realConfig.elementOrder.filter((e) => e !== 'sessionTokens'), 'sessionTokens'] }) },
   { ...realConfig, elementOrder: ['tools', 'context', 'usage', 'project', 'todos', 'agents', 'promptCache', 'cacheHitRate', 'environment', 'skills', 'mcp', 'addedDirs', 'sessionTime'],
     projectLineOrder: ['cost', 'model'], colors: { label: 'cyan', context: '#12ab9f', usage: 33, barFilled: '■', barEmpty: '·', custom: 'red', git: 'green', gitBranch: 200 },
     gitStatus: { enabled: true, showAheadBehind: true, showFileStats: true, showWorktree: true, branchOverflow: 'wrap', protectedBranches: ['main', 'feat/中文-x'] },
@@ -139,7 +140,7 @@ const CONFIG_VARIANTS = [
   { ...realConfig, pathLevels: 'full', maxWidth: 70, forceMaxWidth: true, lineLayout: 'compact', gitStatus: { enabled: true, showFileStats: true, protectedBranches: [' feat/中文-x', 'feat'] },
     display: { ...realConfig.display, timeFormat: 'elapsedAndAbsolute', hourCycle: 'h24', usageBarEnabled: false, showSpeed: true,
       showResetLabel: false, effortFormat: 'text', modelSource: 'auto', showAdvisor: true, advisorOverride: '', contextWarningThreshold: 5, contextCriticalThreshold: 10,
-      showTokenBreakdown: true, sevenDayThreshold: 0, autoCompactWindow: 400000, showWeeklyCost: true } },
+      showTokenBreakdown: true, sevenDayThreshold: 0, autoCompactWindow: 400000, showWeeklyCost: true, showSessionTokens: true, showLastTurnTokens: true } },
 ];
 
 const AUTH_VARIANTS = [

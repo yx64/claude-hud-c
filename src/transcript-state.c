@@ -185,7 +185,7 @@ bool state_save(const TranscriptFile *f, const StateSlot *slot, uint64_t off, co
     AT(&b, pa, Parser)->took_clock = false;
     static const size_t maps[] = {offsetof(Parser, tools), offsetof(Parser, agents), offsetof(Parser, skills), offsetof(Parser, mcp),
                                   offsetof(Parser, mcp_err), offsetof(Parser, completions), offsetof(Parser, usage), offsetof(Parser, task_idx),
-                                  offsetof(Parser, agent_ids)};
+                                  offsetof(Parser, agent_ids), offsetof(Parser, turn)};
     for (size_t i = 0; i < countof(maps); i++) put_map(&b, pa + maps[i]);
     put_vec(&b, pa + offsetof(Parser, toolv), sizeof(Tool), TOOL_STRS, countof(TOOL_STRS));
     put_vec(&b, pa + offsetof(Parser, agentv), sizeof(Agent), AGENT_STRS, countof(AGENT_STRS));
@@ -267,7 +267,8 @@ static bool map_in(const omap *m, int32_t lo, int32_t n) {
 }
 
 static bool fix_parser(Span f, Parser *p) {
-    omap *maps[] = {&p->tools, &p->agents, &p->skills, &p->mcp, &p->mcp_err, &p->completions, &p->usage, &p->task_idx, &p->agent_ids};
+    omap *maps[] = {&p->tools, &p->agents, &p->skills, &p->mcp, &p->mcp_err, &p->completions, &p->usage, &p->task_idx, &p->agent_ids,
+                    &p->turn};
     for (size_t i = 0; i < countof(maps); i++)
         if (!fix_map(f, maps[i])) return false;
     return fix_vec(f, &p->toolv, sizeof(Tool), TOOL_STRS, countof(TOOL_STRS)) &&

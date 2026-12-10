@@ -69,8 +69,8 @@ static bool context_unreported(jv root) {
 static bool needs_transcript(Config *c, jv root) {
     auto d = &c->d;
     return d->show_tools || d->show_skills || d->show_mcp || d->show_agents || d->show_todos || d->show_config_counts ||
-           d->show_session_tokens || d->show_compactions || d->show_advisor || d->show_session_start || d->show_last_response ||
-           d->show_effort || d->model_source != MS_STDIN || context_unreported(root);
+           d->show_session_tokens || d->show_last_turn_tokens || d->show_compactions || d->show_advisor || d->show_session_start ||
+           d->show_last_response || d->show_effort || d->model_source != MS_STDIN || context_unreported(root);
 }
 
 // resolveVcsStatus: jj wins in a repo that has one and opts in; git is the fallback.

@@ -45,6 +45,7 @@ typedef struct {
     int compactions;
     double context_tokens;
     double tok_in, tok_out, tok_cc, tok_cr;
+    double turn_in, turn_out, turn_cc, turn_cr;  // the latest turn's
 } Transcript;
 
 void parse_transcript(us path, double now, Transcript *t);  // now: the refresh's clock, for lines without a time
@@ -96,10 +97,11 @@ typedef struct {
         bool show_tools, show_skills, show_mcp, show_agents, show_todos, show_session_name, show_auth, show_auth_user,
             auth_user_full_email;
         double tool_name_max, tools_max_visible, skills_max_visible, auth_user_length;
-        bool show_cc_version, show_effort, show_agent_effort, show_memory, show_prompt_cache, show_cache_hit_rate, show_session_tokens;
+        bool show_cc_version, show_effort, show_agent_effort, show_memory, show_prompt_cache, show_cache_hit_rate, show_session_tokens,
+            show_last_turn_tokens;
         bool show_output_style, show_session_start, show_last_response, show_compactions;
         int effort_format;
-        double ctx_warn, ctx_crit, usage_threshold, seven_day_threshold, env_threshold;
+        double ctx_warn, ctx_crit, usage_threshold, usage_warn, usage_crit, seven_day_threshold, env_threshold;
         us external_usage_path, external_usage_write_path;
         double external_usage_freshness;
         int model_format, model_source, time_format, hour_cycle;

@@ -10,16 +10,16 @@
 
 enum {
     T_CONTEXT, T_USAGE, T_WEEKLY, T_APPROX_RAM, T_PROMPT_CACHE, T_CACHE_HIT_RATE, T_RULES, T_HOOKS, T_COST, T_TODAY,
-    T_WEEK, T_TOKENS, T_SESSION_STARTED, T_LAST_REPLY, T_ADVISOR, T_COMPACTIONS, T_LIMIT_REACHED, T_ALL_TODOS, T_EXPIRED,
-    T_RESETS, T_RESETS_IN, T_ABS_TIME, T_UNTIL_TIME, T_IN, T_CACHE, T_OUT, T_TOK, T_TOK_PER_SEC, T_JUST_NOW,
+    T_WEEK, T_TOKENS, T_LAST_TURN, T_SESSION_STARTED, T_LAST_REPLY, T_ADVISOR, T_COMPACTIONS, T_LIMIT_REACHED, T_ALL_TODOS,
+    T_EXPIRED, T_RESETS, T_RESETS_IN, T_ABS_TIME, T_UNTIL_TIME, T_IN, T_CACHE, T_OUT, T_TOK, T_TOK_PER_SEC, T_JUST_NOW,
     T_RELATIVE_TIME, T_ELAPSED, T_COUNT
 };
 
 // A column per language, in enum order; the assert catches a key added to the enum only.
 static const us EN[] = {
     US_INIT("Context"), US_INIT("Usage"), US_INIT("Weekly"), US_INIT("Approx RAM"), US_INIT("Cache"), US_INIT("Cache hit"),
-    US_INIT("rules"), US_INIT("hooks"), US_INIT("Cost"), US_INIT("Today"), US_INIT("Week"), US_INIT("Tokens"), US_INIT("Started"),
-    US_INIT("Last reply"), US_INIT("Advisor"), US_INIT("Compactions"), US_INIT("Limit reached"), US_INIT("All todos complete"),
+    US_INIT("rules"), US_INIT("hooks"), US_INIT("Cost"), US_INIT("Today"), US_INIT("Week"), US_INIT("Tokens"), US_INIT("Last turn"),
+    US_INIT("Started"), US_INIT("Last reply"), US_INIT("Advisor"), US_INIT("Compactions"), US_INIT("Limit reached"), US_INIT("All todos complete"),
     US_INIT("expired"), US_INIT("resets"), US_INIT("resets in"), US_INIT("at {time}"), US_INIT("until {time}"), US_INIT("in"),
     US_INIT("cache"), US_INIT("out"), US_INIT("tok"), US_INIT("tok/s"), US_INIT("just now"), US_INIT("{value} ago"),
     US_INIT("{value}% elapsed"),
@@ -127,17 +127,20 @@ static us context_color(double pct, double warn, double crit) {
 enum { PACE_NONE, PACE_NORMAL, PACE_WARNING, PACE_CRITICAL };
 static bool pace_alert(int pace) { return pace == PACE_WARNING || pace == PACE_CRITICAL; }
 
-static us quota_color(double pct, int pace) {
-    if (pct >= 90 || pace == PACE_CRITICAL) return CF->c.critical;
-    if (pct >= 75 || pace == PACE_WARNING) return CF->c.usage_warning;
+// The usage windows take the display's thresholds; the pace marker and the memory line keep these.
+static constexpr double QUOTA_WARN = 75, QUOTA_CRIT = 90;
+
+static us quota_color(double pct, int pace, double warn, double crit) {
+    if (pct >= crit || pace == PACE_CRITICAL) return CF->c.critical;
+    if (pct >= warn || pace == PACE_WARNING) return CF->c.usage_warning;
     return CF->c.usage;
 }
 
 static us quota_percent(double pct, int pace) {
     if (isnan(pct)) return label(US("--"));
     double shown = CF->d.usage_remaining ? fmax(0, 100 - pct) : pct;
-    us marker = pace_alert(pace) ? CAT(US(" "), colorize(US("▲"), quota_color(0, pace))) : US_EMPTY;
-    return CAT(quota_color(pct, pace), num(shown), US("%"), RESET, marker);
+    us marker = pace_alert(pace) ? CAT(US(" "), colorize(US("▲"), quota_color(0, pace, QUOTA_WARN, QUOTA_CRIT))) : US_EMPTY;
+    return CAT(quota_color(pct, pace, CF->d.usage_warn, CF->d.usage_crit), num(shown), US("%"), RESET, marker);
 }
 
 static us bar_of(double pct, double width, us color) {
@@ -147,7 +150,9 @@ static us bar_of(double pct, double width, us color) {
 }
 
 static double safe_pct(double p) { return isfinite(p) ? fmin(100, fmax(0, p)) : 0; }
-static us quota_bar(double pct, int pace) { return bar_of(safe_pct(pct), C->bar_width, quota_color(safe_pct(pct), pace)); }
+static us quota_bar(double pct, int pace, double warn, double crit) {
+    return bar_of(safe_pct(pct), C->bar_width, quota_color(safe_pct(pct), pace, warn, crit));
+}
 static us colored_bar(double pct) {
     return bar_of(safe_pct(pct), C->bar_width, context_color(safe_pct(pct), CF->d.ctx_warn, CF->d.ctx_crit));
 }
@@ -1059,12 +1064,18 @@ static int config_count_parts(us mcp_suffix, us *out) {
 
 static us session_tokens_summary(us prefix) {
     Transcript *tr = C->t;
+    us seg[2];
+    int n = 0;
     double total = tr->tok_in + tr->tok_out + tr->tok_cc + tr->tok_cr;
-    if (total == 0) return US_EMPTY;
-    us parts = CAT(t(T_IN), US(": "), format_tokens(tr->tok_in), US(", "), t(T_OUT), US(": "), format_tokens(tr->tok_out));
-    double cache = tr->tok_cc + tr->tok_cr;
-    if (cache > 0) parts = CAT(parts, US(", "), t(T_CACHE), US(": "), format_tokens(cache));
-    return label(CAT(prefix, US(" "), format_tokens(total), US(" ("), parts, US(")")));
+    if (CF->d.show_session_tokens && total > 0) {
+        us parts = CAT(t(T_IN), US(": "), format_tokens(tr->tok_in), US(", "), t(T_OUT), US(": "), format_tokens(tr->tok_out));
+        double cache = tr->tok_cc + tr->tok_cr;
+        if (cache > 0) parts = CAT(parts, US(", "), t(T_CACHE), US(": "), format_tokens(cache));
+        seg[n++] = label(CAT(prefix, US(" "), format_tokens(total), US(" ("), parts, US(")")));
+    }
+    double turn = tr->turn_in + tr->turn_out + tr->turn_cc + tr->turn_cr;
+    if (CF->d.show_last_turn_tokens && turn > 0) seg[n++] = label(CAT(t(T_LAST_TURN), US(" "), format_tokens(turn)));
+    return join(seg, n, CAT(US(" "), label(US("│")), US(" ")));
 }
 
 static us compactions_part(void) {
@@ -1220,7 +1231,7 @@ static us format_window(bool compact, Window w, Align a) {
     us styled = w.label_key >= 0 ? bar_label(w.label_key, a) : label(w.label);
     if (CF->d.usage_bar) {
         us bar_reset = compact && tf == TF_RELATIVE && reset.n ? CAT(reset, US(" / "), w.duration_label.n ? w.duration_label : w.label) : reset_text;
-        us body = CAT(quota_bar(isnan(w.percent) ? 0 : w.percent, w.pace), US(" "), percent,
+        us body = CAT(quota_bar(isnan(w.percent) ? 0 : w.percent, w.pace, CF->d.usage_warn, CF->d.usage_crit), US(" "), percent,
                       bar_reset.n ? CAT(US(" ("), bar_reset, US(")")) : US_EMPTY);
         return w.force_label ? CAT(styled, US(" "), body) : body;
     }
@@ -1432,9 +1443,9 @@ static us format_bytes(double bytes) {
 static us memory_line(Align a) {
     if (CF->compact || !CF->d.show_memory || !C->has_memory) return US_EMPTY;
     us prefix = bar_label(T_APPROX_RAM, (Align){a.align, true});
-    us percent = CAT(quota_color(C->mem_percent, PACE_NONE), num(C->mem_percent), US("%"), RESET);
-    return CAT(prefix, US(" "), quota_bar(C->mem_percent, PACE_NONE), US(" "), format_bytes(C->mem_used), US(" / "), format_bytes(C->mem_total),
-               US(" ("), percent, US(")"));
+    us percent = CAT(quota_color(C->mem_percent, PACE_NONE, QUOTA_WARN, QUOTA_CRIT), num(C->mem_percent), US("%"), RESET);
+    return CAT(prefix, US(" "), quota_bar(C->mem_percent, PACE_NONE, QUOTA_WARN, QUOTA_CRIT), US(" "), format_bytes(C->mem_used), US(" / "),
+               format_bytes(C->mem_total), US(" ("), percent, US(")"));
 }
 
 static us added_dirs_line(void) {
@@ -1743,7 +1754,7 @@ static us element_line(int el, Align a) {
     case EL_MEMORY: return memory_line(a);
     case EL_ENVIRONMENT: return environment_line();
     case EL_SESSION_TIME: return session_time_line();
-    case EL_SESSION_TOKENS: return CF->d.show_session_tokens ? session_tokens_summary(t(T_TOKENS)) : US_EMPTY;
+    case EL_SESSION_TOKENS: return session_tokens_summary(t(T_TOKENS));
     case EL_COST: return cost_part();
     case EL_COMPACTIONS: return compactions_part();
     }
@@ -1883,7 +1894,7 @@ static int compact_lines(us *lines) {
     us up[16];
     int nup = usage_parts(true, (Align){0}, up);
     for (int i = 0; i < nup; i++) ADD(up[i], -1);
-    if (CF->d.show_session_tokens) ADD(session_tokens_summary(CAT(t(T_TOK), US(":"))), -1);
+    ADD(session_tokens_summary(CAT(t(T_TOK), US(":"))), -1);
     ADD(compactions_part(), SEG_COMPACTIONS);
     ADD(advisor_part(), SEG_ADVISOR);
     ADD(duration_part(), SEG_DURATION);
