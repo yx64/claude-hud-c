@@ -48,9 +48,10 @@ list(TRANSFORM HUD_PARSE_FLAGS REPLACE "^-I(.+)$" "-I${CMAKE_CURRENT_SOURCE_DIR}
 set(HUD_WARN -Wall -Wextra -Werror -Wno-unused-parameter -Wno-missing-field-initializers)
 set(HUD_COMPILE ${HUD_PARSE_FLAGS} -O3 ${HUD_WARN})
 
-set(HUD_SOURCES
-  src/base.c src/config.c src/data.c src/transcript.c src/transcript-state.c src/render.c src/vcs.c src/hud.c
-  vendor/yyjson.c vendor/utf8proc.c)
+set(HUD_APP_SOURCES
+  src/base.c src/config.c src/data.c src/transcript.c src/transcript-state.c src/render.c src/vcs.c src/hud.c)
+set(HUD_VENDOR_SOURCES vendor/yyjson.c vendor/utf8proc.c)
+set(HUD_SOURCES ${HUD_APP_SOURCES} ${HUD_VENDOR_SOURCES})
 
 if(WIN32)
   # No C runtime: its start-up costs every refresh about 0.8 ms. src/crt.c supplies the C library functions
@@ -125,6 +126,11 @@ list(FILTER HUD_ALL_SOURCES INCLUDE REGEX "\\.c$")
 list(TRANSFORM HUD_ALL_SOURCES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 set_source_files_properties(src/base.c PROPERTIES OBJECT_DEPENDS "${HUD_ALL_SOURCES};${HUD_HEADERS}")
 
+# The vendored libraries read none of the macros below, so every executable links the same objects of them,
+# compiled once: they are the largest sources.
+add_library(hud-vendor OBJECT ${HUD_VENDOR_SOURCES})
+target_compile_options(hud-vendor PRIVATE ${HUD_COMPILE} -flto)
+
 # One executable per variant, from the same sources, differing only in compile-time macros:
 #   HUD_C_TEST                 test build: frozen clock and memory figures, no run time on the last line,
 #                              unreproduced input reported with exit code 3
@@ -134,7 +140,7 @@ set_source_files_properties(src/base.c PROPERTIES OBJECT_DEPENDS "${HUD_ALL_SOUR
 # -flto -fuse-ld=lld  cross-file inlining at link time (base.c's small string and JSON helpers are called
 #                     character by character everywhere); clang's LTO needs lld
 function(hud_executable target output_name output_dir)
-  add_executable(${target} ${HUD_SOURCES} ${HUD_PLATFORM_SOURCES})
+  add_executable(${target} ${HUD_APP_SOURCES} $<TARGET_OBJECTS:hud-vendor> ${HUD_PLATFORM_SOURCES})
   target_compile_options(${target} PRIVATE ${HUD_COMPILE} -flto)
   target_compile_definitions(${target} PRIVATE ${ARGN})
   target_link_options(${target} PRIVATE -flto -fuse-ld=lld ${HUD_PLATFORM_LINK})
