@@ -29,15 +29,24 @@ void *xrealloc(void *p, size_t n) {
     return q;
 }
 
-// ---- arena: the process lives for one refresh, so nothing is ever freed ----
+// ---- arena: the process lives for one refresh, so outside the test runner nothing is ever freed ----
 
 static char *a_cur, *a_end;
+#if defined(HUD_C_RUNNER)
+static void *a_blocks;  // the runner frees them between refreshes; each starts with a link to the one before
+#endif
 
 void *arena_alloc(size_t n) {
     n = (n + 15) & ~(size_t)15;
     if ((size_t)(a_end - a_cur) < n) {
         size_t sz = n > ((size_t)1 << 20) ? n : ((size_t)1 << 20);
+#if defined(HUD_C_RUNNER)
+        char *b = xmalloc(sz + 16);
+        *(void **)b = a_blocks, a_blocks = b;
+        a_cur = b + 16;
+#else
         a_cur = xmalloc(sz);
+#endif
         a_end = a_cur + sz;
     }
     void *p = a_cur;
@@ -514,17 +523,20 @@ bool number_of(const char *s, size_t n, double *v) {
 
 // ---- time ----
 
+#if defined(HUD_C_TEST)
+static double g_fixed_now = -1;
+#endif
+
 double now_ms(void) {
 #if defined(HUD_C_TEST)
     // Test build only: the comparison scripts freeze the clock at the instant they also give the
     // upstream HUD (test/compare/fakeclock.mjs), so time-dependent text matches byte for byte.
-    static double fixed = -1;
-    if (fixed < 0) {
+    if (g_fixed_now < 0) {
         size_t n;
         char *t = us_to_utf8(env_get("HUD_FAKE_NOW_MS"), &n);
-        if (!(n > 0 && number_of(t, n, &fixed))) fixed = 0;
+        if (!(n > 0 && number_of(t, n, &g_fixed_now))) g_fixed_now = 0;
     }
-    if (fixed > 0) return fixed;
+    if (g_fixed_now > 0) return g_fixed_now;
 #endif
     return os_now_ms();
 }
@@ -890,3 +902,16 @@ double utc_of_local(double t) {
     double v = t - after;
     return local_ms(v) - v == after ? v : u;
 }
+
+#if defined(HUD_C_RUNNER)
+void base_reset(void) {
+    while (a_blocks) {
+        void *b = a_blocks;
+        a_blocks = *(void **)b;
+        free(b);
+    }
+    a_cur = a_end = nullptr;
+    g_unsupported = nullptr;
+    g_fixed_now = -1;
+}
+#endif

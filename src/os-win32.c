@@ -26,8 +26,68 @@ static us wus(const wchar_t *p, size_t n) { return (us){(const uint16_t *)p, (in
 // as they inherit node's under upstream.
 [[noreturn]] void hud_start(void) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+#if defined(HUD_C_RUNNER)
+    ExitProcess((UINT)runner_main());
+#else
     ExitProcess((UINT)hud_main());
+#endif
 }
+
+#if defined(HUD_C_RUNNER)
+static bool g_runner_refresh, g_runner_saved;
+static HANDLE g_runner_std[3];  // the runner's own stdin, stdout and stderr; any may be null
+static const DWORD STD_IDS[3] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
+
+// A NUL-terminated UTF-16 copy of UTF-8.
+static wchar_t *wz8(const char *s) { return (wchar_t *)wz(us_c(s)); }
+
+static wchar_t *find_eq(wchar_t *s) {
+    while (*s && *s != '=') s++;
+    return *s ? s : nullptr;
+}
+
+bool os_runner_begin(const char *const *env, int nenv, us cwd, us in, us out, us err) {
+    // A copy of the block, so unsetting while walking it is safe. Names starting with = are the
+    // per-drive current directories, not variables.
+    wchar_t *block = GetEnvironmentStringsW();
+    for (wchar_t *v = block; *v; v += wcslen(v) + 1) {
+        if (*v == '=') continue;
+        wchar_t *eq = find_eq(v);
+        if (eq) *eq = 0, SetEnvironmentVariableW(v, nullptr), *eq = '=';
+    }
+    FreeEnvironmentStringsW(block);
+    for (int i = 0; i < nenv; i++) {
+        wchar_t *nv = wz8(env[i]), *eq = find_eq(nv);
+        if (!eq) return false;
+        *eq = 0;
+        if (!SetEnvironmentVariableW(nv, eq + 1)) return false;
+    }
+    if (!SetCurrentDirectoryW(wz(cwd))) return false;
+    const us paths[3] = {in, out, err};
+    if (!g_runner_saved) {
+        for (int k = 0; k < 3; k++) g_runner_std[k] = GetStdHandle(STD_IDS[k]);
+        g_runner_saved = true;
+    }
+    for (int k = 0; k < 3; k++) {
+        DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+        HANDLE h = CreateFileW(wz(paths[k]), k ? GENERIC_WRITE : GENERIC_READ, share, nullptr,
+                               k ? CREATE_ALWAYS : OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return false;
+        SetStdHandle(STD_IDS[k], h);
+    }
+    g_runner_refresh = true;
+    return true;
+}
+
+void os_runner_end(void) {
+    for (int k = 0; g_runner_saved && k < 3; k++) {
+        HANDLE h = GetStdHandle(STD_IDS[k]);
+        if (h != g_runner_std[k]) CloseHandle(h);
+        SetStdHandle(STD_IDS[k], g_runner_std[k]);
+    }
+    g_runner_refresh = false;
+}
+#endif
 
 [[noreturn]] void os_exit(int code) { ExitProcess((UINT)code); }
 
@@ -39,6 +99,12 @@ const char *const OS_INIT_NOTE = nullptr;
 // space or tab; in the arguments 2n backslashes and a quote are n backslashes and a toggle, 2n+1
 // are n and a literal quote, and a doubled quote inside quotes is a literal one.
 int os_args(us **out) {
+#if defined(HUD_C_RUNNER)
+    if (g_runner_refresh) {
+        *out = arena_alloc(sizeof(us));
+        return 0;
+    }
+#endif
     const wchar_t *p = GetCommandLineW();
     bool quoted = false;
     for (; *p && (quoted || (*p != ' ' && *p != '\t')); p++)
@@ -155,20 +221,25 @@ double os_now_ms(void) {
     return (double)ms;
 }
 
+static DYNAMIC_TIME_ZONE_INFORMATION g_tz;
+static bool g_tz_read;
+
+#if defined(HUD_C_RUNNER)
+void os_reset(void) { g_tz_read = false; }
+#endif
+
 bool local_time(double ms, ltime *o) {
-    static DYNAMIC_TIME_ZONE_INFORMATION tz;
-    static bool init;
     // From 1970 to FILETIME's end in 30828; past that the arithmetic below would wrap around to a
     // plausible date.
     if (!(ms >= 0 && ms <= 910692730085477)) return false;
-    if (!init) {
-        GetDynamicTimeZoneInformation(&tz);
-        init = true;
+    if (!g_tz_read) {
+        GetDynamicTimeZoneInformation(&g_tz);
+        g_tz_read = true;
     }
     uint64_t v = (uint64_t)(int64_t)floor(ms) * 10000 + 116444736000000000ULL;
     FILETIME ft = {(DWORD)v, (DWORD)(v >> 32)};
     SYSTEMTIME st, lt;
-    if (!FileTimeToSystemTime(&ft, &st) || !SystemTimeToTzSpecificLocalTimeEx(&tz, &st, &lt)) return false;
+    if (!FileTimeToSystemTime(&ft, &st) || !SystemTimeToTzSpecificLocalTimeEx(&g_tz, &st, &lt)) return false;
     *o = (ltime){lt.wYear, lt.wMonth, lt.wDay, lt.wHour, lt.wMinute, lt.wSecond};
     return true;
 }

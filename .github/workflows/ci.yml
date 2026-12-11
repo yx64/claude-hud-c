@@ -112,6 +112,16 @@ jobs:
         timeout-minutes: 10
         run: ctest --test-dir build -j --progress --output-on-failure --no-tests=error --timeout 300
 
+      # The same tests with each refresh a process of its own, as the program runs for real, rather than all of a
+      # group's in the test runner: they must pass alike, or the runner hides something. One runner per platform
+      # layer of the runner (src/os-posix.c, src/os-win32.c), each where processes start fastest.
+      - name: Test (a process per refresh)
+        if: matrix.name == 'linux-x64' || matrix.name == 'windows-x64'
+        timeout-minutes: 10
+        env:
+          HUD_TEST_PROCESS: 1
+        run: ctest --test-dir build -j --progress --output-on-failure --no-tests=error --timeout 300
+
       # What a downloaded executable asks of the machine it runs on: on Linux nothing of its C library, as it is
       # linked statically; on macOS the minimum version, and the architecture the archive is named for, which a
       # cross-build that lost its target would get wrong with every test still passing.

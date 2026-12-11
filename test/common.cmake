@@ -3,10 +3,11 @@
 #
 # The report is quiet: a check that passes prints nothing, a failing one prints one FAIL line naming
 # <Group>/<Case> and where it differs, and the group prints its summary only when something failed
-# or warned. Two switches, read from the environment so that ctest, a build that runs the tests and
-# CI all take them alike; the program under test reads neither:
+# or warned. Three switches, read from the environment so that ctest, a build that runs the tests and
+# CI all take them alike; the program under test reads none:
 #   HUD_TEST_VERBOSE=1                 also print a PASS line per check and the summary
 #   HUD_TEST_ONLY=<Group>[/<Case>],..  run only these; a filtered run never marks its group done
+#   HUD_TEST_PROCESS=1                 each refresh as a process of its own (see "refreshes" below)
 #
 # Defined by the caller: GROUP, BIN (the build directory), optionally STAMP (written once every check
 # of the group passed, so a build reruns only what changed) and RESULT (the counts, for the summary).
@@ -46,6 +47,10 @@ endif()
 set(HUD_FILTERED FALSE)
 if(NOT "$ENV{HUD_TEST_ONLY}" STREQUAL "")
   set(HUD_FILTERED TRUE)
+endif()
+set(HUD_BY_PROCESS FALSE)
+if("$ENV{HUD_TEST_PROCESS}" MATCHES "^(1|[Tt][Rr][Uu][Ee]|[Oo][Nn]|[Yy][Ee][Ss])$" OR DEFINED REFERENCE)
+  set(HUD_BY_PROCESS TRUE)
 endif()
 set_property(GLOBAL PROPERTY hud_passed 0)
 set_property(GLOBAL PROPERTY hud_failed 0)
@@ -385,9 +390,103 @@ function(hud_subst text out)
 endfunction()
 
 set(HUD_BYTES ${BIN}/test-tools/bytes${HUD_EXE_SUFFIX})
-if(NOT EXISTS ${HUD_BYTES})
-  message(FATAL_ERROR "${CMAKE_CURRENT_LIST_FILE}: missing ${HUD_BYTES}; build first")
-endif()
+set(HUD_RUNNER ${BIN}/claude-hud-c-runner${HUD_EXE_SUFFIX})
+set(HUD_BUILD_state ${BIN}/claude-hud-c-test${HUD_EXE_SUFFIX})
+set(HUD_BUILD_nostate ${BIN}/claude-hud-c-test-nostate${HUD_EXE_SUFFIX})
+foreach(exe ${HUD_BYTES} ${HUD_RUNNER} ${HUD_BUILD_state} ${HUD_BUILD_nostate})
+  if(NOT EXISTS ${exe})
+    message(FATAL_ERROR "${CMAKE_CURRENT_LIST_FILE}: missing ${exe}; build first")
+  endif()
+endforeach()
+
+# ---- refreshes ----
+
+# A driver queues the refreshes and the file changes between them (test/runner.c names them), then runs
+# them with hud_ops_run and checks what they left. By default the runner does them all in one process:
+# starting a process costs milliseconds, many times more under emulation or a virus scanner, so a
+# process per refresh would make the tests' time mostly a measure of the machine. With
+# HUD_TEST_PROCESS=1, and when writing the expected files from upstream, each runs at once as it is
+# queued, a refresh as a process of the test build (or the one without parse state) of its own, as the
+# program runs for real. Both modes check the same results, so CI running both shows the runner hides
+# nothing.
+set_property(GLOBAL PROPERTY hud_ops "")
+
+# Runs the runner's operations in <Text>, one argument per line (see hud_bytes_queue for why not as a
+# list). A group's refreshes take seconds; the limit ends a hung one below the 300 s CI gives ctest, so
+# that the message, not ctest, says which refresh the runner stopped at: the first that left no exit code.
+function(hud_runner_run text)
+  file(WRITE ${HUD_RUN}/runner-ops.txt "${text}")
+  execute_process(COMMAND ${HUD_RUNNER} ${HUD_RUN}/runner-ops.txt RESULT_VARIABLE code ERROR_VARIABLE err
+                  TIMEOUT 240)
+  if(code EQUAL 0)
+    return()
+  endif()
+  set(at "none")
+  set(rest "+\n${text}")
+  while(at STREQUAL "none")
+    string(FIND "${rest}" "+\nrefresh\n" i)
+    if(i EQUAL -1)
+      break()
+    endif()
+    math(EXPR i "${i} + 10")
+    string(SUBSTRING "${rest}" ${i} -1 rest)
+    # <Build> <Cwd> <Stdin> <Out> <Err> <Code>, one per line
+    string(REGEX MATCH "^[^\n]*\n([^\n]*)\n[^\n]*\n([^\n]*)\n[^\n]*\n([^\n]*)\n" _ "${rest}")
+    if(NOT EXISTS "${CMAKE_MATCH_3}")
+      set(at "the refresh in ${CMAKE_MATCH_1} writing ${CMAKE_MATCH_2}")
+    endif()
+  endwhile()
+  message(FATAL_ERROR "runner exited ${code} at ${at}: ${err}")
+endfunction()
+
+# Queues a file change of the runner: the operation's name and arguments, none holding a semicolon.
+function(hud_op)
+  set(lines "")
+  foreach(a IN LISTS ARGN)
+    string(APPEND lines "${a}\n")
+  endforeach()
+  if(HUD_BY_PROCESS)
+    hud_runner_run("${lines}")
+  else()
+    set_property(GLOBAL APPEND_STRING PROPERTY hud_ops "+\n${lines}")
+  endif()
+endfunction()
+
+# Queues a refresh by <Build> (state, or nostate for the build without the saved parse state) in <Cwd>,
+# reading <Stdin>; it leaves <Out>.out, <Out>.err and <Out>.code, the exit code. Its environment is the
+# driver's as it is now: the variables kept and those set through hud_setenv. What the system adds to every
+# process it starts (HUD_ENV_ADDED) a process of its own has and the runner's refresh has not; the program
+# reads none of it.
+function(hud_queue_refresh build cwd stdin out)
+  if(HUD_BY_PROCESS)
+    execute_process(COMMAND ${HUD_BUILD_${build}} INPUT_FILE ${stdin} OUTPUT_FILE ${out}.out ERROR_FILE ${out}.err
+                    RESULT_VARIABLE code WORKING_DIRECTORY ${cwd} TIMEOUT ${HUD_RUN_TIMEOUT})
+    file(WRITE ${out}.code "${code}")
+    return()
+  endif()
+  # A native cwd, as a process started there gets: the program shows it.
+  file(TO_NATIVE_PATH "${cwd}" cwd)
+  set(lines "+\nrefresh\n${build}\n${cwd}\n${stdin}\n${out}.out\n${out}.err\n${out}.code\n")
+  get_property(names GLOBAL PROPERTY hud_env_set)
+  list(APPEND names ${HUD_ENV_KEEP})
+  list(REMOVE_DUPLICATES names)
+  foreach(n IN LISTS names)
+    if(DEFINED ENV{${n}})
+      string(APPEND lines "${n}=$ENV{${n}}\n")
+    endif()
+  endforeach()
+  set_property(GLOBAL APPEND_STRING PROPERTY hud_ops "${lines}")
+endfunction()
+
+# Runs what was queued.
+function(hud_ops_run)
+  get_property(q GLOBAL PROPERTY hud_ops)
+  if(NOT q STREQUAL "")
+    set_property(GLOBAL PROPERTY hud_ops "")
+    string(SUBSTRING "${q}" 2 -1 q)
+    hud_runner_run("${q}")
+  endif()
+endfunction()
 
 # Operations for one bytes process, run in the order queued by hud_bytes_flush: a process per operation
 # would cost a case several process starts where one does. They go to bytes through a file, one argument
@@ -454,30 +553,32 @@ endfunction()
 # carriage return as @x0d@ (so a checkout that converts line ends cannot touch it) and the work directory
 # as @WORKURL@ (its file URL) or @WORK@, the latter also where it is written with forward slashes: on
 # Windows upstream joins the cwd's segments with / for pathLevels full, so @WORK@/proj stands on every
-# platform and one expected file holds. hud_canon_flush names the output by <Label>. Needs
-# hud_placeholders in the caller's scope.
-function(hud_queue_canon src dst label)
+# platform and one expected file holds. hud_canon_flush keeps why one has none under <Key>, naming the
+# output by <Label>. Needs hud_placeholders in the caller's scope.
+function(hud_queue_canon src dst label key)
   get_filename_component(d "${dst}" DIRECTORY)
   file(MAKE_DIRECTORY "${d}")
   # canon writes nothing for a source holding a NUL, so a <Dst> left from an earlier step must not stand.
   file(REMOVE "${dst}")
   hud_bytes_queue(canon ${src} ${dst} "WORKURL=${HUD_URL_WORK}" "WORK=${HUD_JSON_WORK}" "WORK=${HUD_NATIVE_WORK}"
                   "WORK=${HUD_SLASH_WORK}")
-  set_property(GLOBAL APPEND PROPERTY hud_canon_queue "${label}|${dst}")
+  string(SHA256 key "${key}")
+  set_property(GLOBAL PROPERTY hud_canon_problem_${key} "")
+  set_property(GLOBAL APPEND PROPERTY hud_canon_queue "${key}|${label}|${dst}")
 endfunction()
 
-# Writes what was queued and sets <Problem> to why the last output that has no canonical form has none,
-# after its label, or empty: it holds a NUL, which the form cannot carry, or the work directory in a form
-# not replaced.
-function(hud_canon_flush problem)
+# Writes what was queued, keeping for each key why the last of its outputs that has no canonical form has
+# none, after its label: it holds a NUL, which the form cannot carry, or the work directory in a form not
+# replaced.
+function(hud_canon_flush)
   hud_bytes_flush(o)
   get_property(q GLOBAL PROPERTY hud_canon_queue)
   set_property(GLOBAL PROPERTY hud_canon_queue "")
-  set(r "")
   foreach(e IN LISTS q)
-    string(REGEX MATCH "^([^|]*)\\|(.*)$" _ "${e}")
-    set(label "${CMAKE_MATCH_1}")
-    set(dst "${CMAKE_MATCH_2}")
+    string(REGEX MATCH "^([^|]*)\\|([^|]*)\\|(.*)$" _ "${e}")
+    set(key "${CMAKE_MATCH_1}")
+    set(label "${CMAKE_MATCH_2}")
+    set(dst "${CMAKE_MATCH_3}")
     set(p "")
     if(NOT EXISTS "${dst}")
       if(NOT o MATCHES "(^|\n)nul ")
@@ -492,18 +593,25 @@ function(hud_canon_flush problem)
       endif()
     endif()
     if(p AND label)
-      set(r "${label} ${p}")
+      set_property(GLOBAL PROPERTY hud_canon_problem_${key} "${label} ${p}")
     elseif(p)
-      set(r "${p}")
+      set_property(GLOBAL PROPERTY hud_canon_problem_${key} "${p}")
     endif()
   endforeach()
-  set(${problem} "${r}" PARENT_SCOPE)
+endfunction()
+
+# Sets <Out> to what hud_canon_flush kept under <Key>.
+function(hud_canon_problem key out)
+  string(SHA256 key "${key}")
+  get_property(p GLOBAL PROPERTY hud_canon_problem_${key})
+  set(${out} "${p}" PARENT_SCOPE)
 endfunction()
 
 # Writes the canonical form of one output file at once; see hud_queue_canon.
 function(hud_canon src dst problem)
-  hud_queue_canon(${src} ${dst} "")
-  hud_canon_flush(p)
+  hud_queue_canon(${src} ${dst} "" ${dst})
+  hud_canon_flush()
+  hud_canon_problem(${dst} p)
   set(${problem} "${p}" PARENT_SCOPE)
 endfunction()
 

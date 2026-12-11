@@ -50,8 +50,59 @@ static double g_start;
 int main(int argc, char **argv) {
     g_start = mono_ms();
     g_argc = argc, g_argv = argv;
+#if defined(HUD_C_RUNNER)
+    return runner_main();
+#else
     return hud_main();
+#endif
 }
+
+#if defined(HUD_C_RUNNER)
+static bool g_runner_refresh;
+static int g_runner_std[3] = {-1, -1, -1};  // the runner's own stdin, stdout and stderr
+
+bool os_runner_begin(const char *const *env, int nenv, us cwd, us in, us out, us err) {
+    // unsetenv changes environ, so the names are copied out first.
+    int n = 0;
+    while (environ[n]) n++;
+    char **names = xmalloc(sizeof(char *) * (size_t)(n + 1));
+    for (int i = 0; i < n; i++) {
+        size_t k = strcspn(environ[i], "=");
+        names[i] = xmalloc(k + 1);
+        memcpy(names[i], environ[i], k), names[i][k] = 0;
+    }
+    for (int i = 0; i < n; i++) unsetenv(names[i]), free(names[i]);
+    free(names);
+    for (int i = 0; i < nenv; i++) {
+        size_t k = strcspn(env[i], "=");
+        char *name = xmalloc(k + 1);
+        memcpy(name, env[i], k), name[k] = 0;
+        int failed = env[i][k] ? setenv(name, env[i] + k + 1, 1) : -1;
+        free(name);
+        if (failed) return false;
+    }
+    tzset();  // the C library keeps the time zone it read TZ for
+    if (chdir(u8(cwd))) return false;
+    const us paths[3] = {in, out, err};
+    for (int k = 0; k < 3; k++) {
+        int fd = open(u8(paths[k]), k ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY, 0644);
+        if (fd < 0) return false;
+        if (g_runner_std[k] < 0) g_runner_std[k] = fcntl(k, F_DUPFD_CLOEXEC, 3);  // not for git and jj
+        dup2(fd, k);
+        close(fd);
+    }
+    g_runner_refresh = true;
+    return true;
+}
+
+void os_runner_end(void) {
+    for (int k = 0; k < 3; k++)
+        if (g_runner_std[k] >= 0) dup2(g_runner_std[k], k);
+    g_runner_refresh = false;
+}
+
+void os_reset(void) {}
+#endif
 
 [[noreturn]] void os_exit(int code) { exit(code); }
 
@@ -65,6 +116,9 @@ const char *const OS_INIT_NOTE = nullptr;
 
 int os_args(us **out) {
     int n = g_argc > 1 ? g_argc - 1 : 0;
+#if defined(HUD_C_RUNNER)
+    if (g_runner_refresh) n = 0;
+#endif
     us *a = arena_alloc(sizeof(us) * (size_t)(n + 1));
     for (int i = 0; i < n; i++) a[i] = from8(g_argv[i + 1]);
     *out = a;

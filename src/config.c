@@ -8,6 +8,9 @@
 #include "utf8proc.h"
 
 static jv BASE, OVR;
+#if defined(HUD_C_RUNNER)
+void config_reset(void) { BASE = OVR = nullptr; }
+#endif
 
 // hasSafeConfigShape: any value nested deeper than 8 fails, primitives included.
 static bool safe_shape(jv v, int depth) {

@@ -10,6 +10,23 @@
 
 int hud_main(void);  // hud.c; the platform's entry point runs it and exits with its result
 [[noreturn]] void os_exit(int code);
+#if defined(HUD_C_RUNNER)
+// The test runner (test/runner.c) runs many refreshes in one process, as each process the tests would
+// start otherwise costs milliseconds, and many times that under emulation. Its entry point stands in for
+// hud_main. A refresh between os_runner_begin and os_runner_end sees exactly the environment given
+// (Name=Value, UTF-8), the cwd given, no arguments, and stdin, stdout and stderr from and to the files
+// given; runner_reset then clears what it left behind in every module, before the next one.
+int runner_main(void);
+bool os_runner_begin(const char *const *env, int nenv, us cwd, us in, us out, us err);
+void os_runner_end(void);
+void runner_reset(void);
+void base_reset(void);
+void config_reset(void);
+void data_reset(void);
+void render_reset(void);
+void os_reset(void);
+extern bool g_runner_no_state;  // the runner's stand-in for HUD_C_NO_TRANSCRIPT_STATE
+#endif
 uint32_t os_pid(void);
 int os_args(us **out);                 // the arguments after the program name
 char *os_read_stdin(size_t *n);        // to EOF, padded for yyjson; nothing from a terminal

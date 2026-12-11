@@ -1112,6 +1112,9 @@ static us order_parts(KPart *parts, int n, us sep) {
 // ---- render/time.js ----
 
 static int g_locale = -1;  // 0 zh-CN, 1 en-US; the node default locale decides the shape
+#if defined(HUD_C_RUNNER)
+void render_reset(void) { C = nullptr, CF = nullptr, g_locale = -1; }
+#endif
 
 bool init_locale(void) {
     int l = os_locale();

@@ -198,12 +198,17 @@ static jv read_claude_json(us path) {
 }
 
 // .claude.json is read once: the config counts and the auth line both look into it.
+static bool g_claude_json_read;
+static jv g_claude_json;
+
 static jv claude_json_doc(Ctx *ctx) {
-    static bool read;
-    static jv doc;
-    if (!read) doc = read_claude_json(claude_json(ctx)), read = true;
-    return doc;
+    if (!g_claude_json_read) g_claude_json = read_claude_json(claude_json(ctx)), g_claude_json_read = true;
+    return g_claude_json;
 }
+
+#if defined(HUD_C_RUNNER)
+void data_reset(void) { g_claude_json_read = false, g_claude_json = nullptr; }
+#endif
 
 static void key_of(us s, const char **k, uint32_t *kn) {
     *k = (const char *)s.p, *kn = (uint32_t)s.n * 2;

@@ -140,9 +140,9 @@ archives' checksums. The latest release is always at
 browser is quarantined, and so is the executable Finder unpacks from it; `xattr -d com.apple.quarantine <Executable>`
 lifts that.
 
-To build from source you need CMake 3.28 or later, Ninja, and clang with C23 support and lld (clang 18 is too old). On
-Linux the executable links glibc statically, which takes its static archives (`libc6-dev` on Debian and Ubuntu,
-`glibc-static` on Fedora).
+To build from source you need CMake 3.28 or later, Ninja, and clang with C23 support, lld and llvm-nm (clang 18 is
+too old). On Linux the executable links glibc statically, which takes its static archives (`libc6-dev` on Debian
+and Ubuntu, `glibc-static` on Fedora).
 Neither node nor claude-hud is needed to build, test or run it.
 
 ```

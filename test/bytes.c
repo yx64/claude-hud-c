@@ -11,9 +11,6 @@
 //       the lines of <Lines> (\r dropped, empty lines skipped), each ended by the terminator of <Mode>:
 //       lf crlf cr ls (U+2028) ps (U+2029), or mixed for all five in turn. Prints a line per line
 //       written: <End>,<Length of its terminator>,<1 for a lone \r, else 0>
-//   bytes append <Src> <Dst> <From> <To>    appends bytes [<From>, <To>) of <Src> to <Dst>
-//   bytes splice <File> <At> <Text>         overwrites the bytes at <At> with <Text>, in place
-//   bytes cut <File> <Bytes>                keeps the first <Bytes> bytes, in place
 // Several operations may follow one another, separated by a lone +, and run in order: each process a test
 // starts costs milliseconds, more under emulation, so a step does its file work in one.
 //   bytes @<File>                           the arguments are the lines of <File> instead (\r dropped), so
@@ -211,43 +208,12 @@ static int join(char **argv) {
     return 0;
 }
 
-static int append(char **argv) {
-    Buf b = slurp(argv[2]);
-    long from = number(argv[4]), to = number(argv[5]);
-    if (from > to || (size_t)to > b.n) fail("range outside", argv[2]);
-    Buf piece = {b.p + from, (size_t)(to - from), 0};
-    spill(argv[3], "ab", &piece, 1);
-    return 0;
-}
-
-static int splice(char **argv) {
-    Buf b = slurp(argv[2]);
-    long at = number(argv[3]);
-    size_t n = strlen(argv[4]);
-    if ((size_t)at + n > b.n) fail("splice past the end of", argv[2]);
-    memcpy(b.p + at, argv[4], n);
-    spill(argv[2], "r+b", &b, 1);
-    return 0;
-}
-
-static int cut(char **argv) {
-    Buf b = slurp(argv[2]);
-    long keep = number(argv[3]);
-    if ((size_t)keep > b.n) fail("shorter than asked:", argv[2]);
-    b.n = (size_t)keep;
-    spill(argv[2], "wb", &b, 1);
-    return 0;
-}
-
 static int run_one(int argc, char **argv) {
     const char *m = argc > 1 ? argv[1] : "";
     if (!strcmp(m, "subst") && argc >= 5) return subst(argc, argv);
     if (!strcmp(m, "canon") && argc >= 4) return canon(argc, argv);
     if (!strcmp(m, "join") && argc == 5) return join(argv);
-    if (!strcmp(m, "append") && argc == 6) return append(argv);
-    if (!strcmp(m, "splice") && argc == 5) return splice(argv);
-    if (!strcmp(m, "cut") && argc == 4) return cut(argv);
-    fputs("usage: bytes subst|canon|join|append|splice|cut ... [+ <Operation> ...] (see test/bytes.c)\n", stderr);
+    fputs("usage: bytes subst|canon|join ... [+ <Operation> ...] (see test/bytes.c)\n", stderr);
     return 2;
 }
 

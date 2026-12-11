@@ -131,6 +131,9 @@ static void put_vec(Blob *b, size_t at, size_t elem, const size_t *strs, size_t 
 }
 
 bool state_save(const TranscriptFile *f, const StateSlot *slot, uint64_t off, const char *buf, uint64_t from, size_t n, Parser *s) {
+#if defined(HUD_C_RUNNER)
+    if (g_runner_no_state) return false;  // as the inline stand-in of a build without the state
+#endif
     us path = slot->path;  // state_load, which always runs first, worked it out
     if (!path.n) return false;
     Header hd = {.magic = STATE_MAGIC, .volume = f->volume, .file = f->file, .off = off};
@@ -252,6 +255,9 @@ static bool fix_parser(Span f, Parser *p) {
 }
 
 bool state_load(const TranscriptFile *f, StateSlot *slot, Parser *s, uint64_t *off) {
+#if defined(HUD_C_RUNNER)
+    if (g_runner_no_state) return false;
+#endif
     slot->path = state_path(f->path);
     if (!slot->path.n) return false;
     void *h = open_read(slot->path);

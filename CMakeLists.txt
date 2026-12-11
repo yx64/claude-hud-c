@@ -3,9 +3,9 @@
 #   cmake --build <BuildDir>                  also runs the tests, see HUD_TEST_AFTER_BUILD at the end
 #   ctest --test-dir <BuildDir>               runs them on their own
 # Outputs in <BuildDir>, with .exe on Windows; <ProjectName> is the project's name, see the targets at the end:
-# release/<ProjectName> (install this one), trace/<ProjectName> (not built by default), <ProjectName>-test and
-# <ProjectName>-test-nostate (for test/), fake-jj/jj and test-tools/bytes (test helpers). Windows, Linux and macOS;
-# the platform layer is chosen below.
+# release/<ProjectName> (install this one), trace/<ProjectName> (not built by default), <ProjectName>-test,
+# <ProjectName>-test-nostate and <ProjectName>-runner (for test/), fake-jj/jj and test-tools/bytes (test helpers).
+# Windows, Linux and macOS; the platform layer is chosen below.
 cmake_minimum_required(VERSION 3.28)
 # CMake's Windows support for clang insists on a resource compiler although nothing here uses one; take LLVM's,
 # from beside the given clang, when none is named.
@@ -150,6 +150,37 @@ hud_executable(claude-hud-c-trace claude-hud-c ${CMAKE_CURRENT_BINARY_DIR}/trace
 set_target_properties(claude-hud-c-trace PROPERTIES EXCLUDE_FROM_ALL TRUE)
 hud_executable(claude-hud-c-test claude-hud-c-test ${CMAKE_CURRENT_BINARY_DIR} HUD_C_TEST)
 hud_executable(claude-hud-c-test-nostate claude-hud-c-test-nostate ${CMAKE_CURRENT_BINARY_DIR} HUD_C_TEST HUD_C_NO_TRANSCRIPT_STATE)
+# The test runner (test/runner.c): the test build running a group's refreshes in one process.
+hud_executable(claude-hud-c-runner claude-hud-c-runner ${CMAKE_CURRENT_BINARY_DIR} HUD_C_TEST HUD_C_RUNNER)
+target_sources(claude-hud-c-runner PRIVATE test/runner.c)
+target_include_directories(claude-hud-c-runner PRIVATE src)
+# Its sources once more, as plain objects for cmake/CheckRunnerStatics.cmake: -O0 keeps every static under
+# its own name, and on ELF without position-independent code tables of constant pointers stay read-only.
+add_library(hud-runner-statics OBJECT ${HUD_SOURCES} ${HUD_PLATFORM_SOURCES} test/runner.c)
+target_compile_options(hud-runner-statics PRIVATE ${HUD_PARSE_FLAGS} -O0 ${HUD_WARN} $<$<PLATFORM_ID:Linux>:-fno-pic>)
+target_compile_definitions(hud-runner-statics PRIVATE HUD_C_TEST HUD_C_RUNNER)
+target_include_directories(hud-runner-statics PRIVATE src)
+# Beside the clang given or the one it links to; distributions name theirs after the version.
+get_filename_component(HUD_LLVM_DIR ${CMAKE_C_COMPILER} DIRECTORY)
+get_filename_component(HUD_LLVM_REAL ${CMAKE_C_COMPILER} REALPATH)
+get_filename_component(HUD_LLVM_REAL ${HUD_LLVM_REAL} DIRECTORY)
+string(REGEX MATCH "^[0-9]+" HUD_LLVM_MAJOR "${CMAKE_C_COMPILER_VERSION}")
+find_program(HUD_LLVM_NM NAMES llvm-nm llvm-nm-${HUD_LLVM_MAJOR} HINTS ${HUD_LLVM_DIR} ${HUD_LLVM_REAL} NO_DEFAULT_PATH
+             REQUIRED)
+set(HUD_STATICS_STAMP ${CMAKE_CURRENT_BINARY_DIR}/runner-statics.stamp)
+if(WIN32)
+  set(HUD_STATICS_PLATFORM win32)
+else()
+  set(HUD_STATICS_PLATFORM posix)
+endif()
+add_custom_command(OUTPUT ${HUD_STATICS_STAMP}
+  COMMAND ${CMAKE_COMMAND} -DNM=${HUD_LLVM_NM} "-DOBJECTS=$<JOIN:$<TARGET_OBJECTS:hud-runner-statics>,$<COMMA>>"
+          -DLIST=${CMAKE_CURRENT_SOURCE_DIR}/test/runner-statics.txt -DPLATFORM=${HUD_STATICS_PLATFORM}
+          -DSTAMP=${HUD_STATICS_STAMP} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckRunnerStatics.cmake
+  DEPENDS $<TARGET_OBJECTS:hud-runner-statics> test/runner-statics.txt cmake/CheckRunnerStatics.cmake
+  COMMENT "Checking the runner's statics" VERBATIM)
+add_custom_target(hud-runner-statics-check DEPENDS ${HUD_STATICS_STAMP})
+add_dependencies(claude-hud-c-runner hud-runner-statics-check)
 
 # The jj stand-in for the vcs cases and test/compare/fuzz.mjs. A test double, so it links the C runtime like any
 # program.
@@ -192,7 +223,7 @@ foreach(group IN LISTS HUD_TEST_GROUPS)
     file(GLOB_RECURSE inputs CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/cases/${group}/*)
     list(APPEND HUD_TEST_RUNS ${group})
     set(HUD_TEST_SCRIPT_${group} test/run.cmake)
-    set(HUD_TEST_DEPS_${group} claude-hud-c-test fake-jj hud-bytes ${HUD_TEST_SHARED} ${inputs})
+    set(HUD_TEST_DEPS_${group} claude-hud-c-test claude-hud-c-runner fake-jj hud-bytes ${HUD_TEST_SHARED} ${inputs})
   endif()
 endforeach()
 # The cache group runs as one test per section: as a whole it takes as long as all other groups together,
@@ -203,12 +234,12 @@ foreach(s IN LISTS HUD_CACHE_SECTIONS)
   list(APPEND HUD_TEST_RUNS cache-${s})
   set(HUD_TEST_SCRIPT_cache-${s} test/cache.cmake)
   set(HUD_TEST_ARGS_cache-${s} -DGROUP=cache -DSECTION=${s} -DSECTIONS=${sections})
-  set(HUD_TEST_DEPS_cache-${s} claude-hud-c-test claude-hud-c-test-nostate hud-bytes test/cache/lines.jsonl
-      test/cache/config.json)
+  set(HUD_TEST_DEPS_cache-${s} claude-hud-c-test claude-hud-c-test-nostate claude-hud-c-runner hud-bytes
+      test/cache/lines.jsonl test/cache/config.json)
 endforeach()
 list(APPEND HUD_TEST_RUNS smoke)
 set(HUD_TEST_SCRIPT_smoke cmake/Smoke.cmake)
-set(HUD_TEST_DEPS_smoke claude-hud-c claude-hud-c-test hud-bytes)
+set(HUD_TEST_DEPS_smoke claude-hud-c claude-hud-c-test claude-hud-c-test-nostate claude-hud-c-runner hud-bytes)
 
 # HUD_TEST_AFTER_BUILD: every build also runs the tests whose inputs changed, and fails when one fails. Each
 # test leaves a stamp once all its checks passed; one that failed, or ran filtered by HUD_TEST_ONLY, leaves

@@ -1,0 +1,26 @@
+# The writable globals and statics of the runner build (test/runner.c), one per line: the name, what puts it
+# back between two refreshes in one process, and posix or win32 when only that platform has it.
+# cmake/CheckRunnerStatics.cmake fails the build when the sources hold one not listed here.
+a_blocks            base_reset
+a_cur               base_reset
+a_end               base_reset
+g_fixed_now         base_reset
+g_unsupported       base_reset
+BASE                config_reset
+OVR                 config_reset
+g_claude_json       data_reset
+g_claude_json_read  data_reset
+hash_file.piece     scratch,filled-before-each-read
+C                   render_reset
+CF                  render_reset
+g_locale            render_reset
+g_tz                os_reset                          win32
+sha256_hex.hash     loaded-once,same-for-every-refresh win32
+g_tz_read           os_reset                          win32
+g_argc              runner's-own,os_args-gives-none   posix
+g_argv              runner's-own,os_args-gives-none   posix
+g_start             runner's-own,unused-by-the-test-build posix
+g_runner_no_state   set-by-each-refresh
+g_runner_refresh    runner's-own
+g_runner_saved      runner's-own                      win32
+g_runner_std        runner's-own
