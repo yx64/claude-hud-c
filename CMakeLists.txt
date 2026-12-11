@@ -164,6 +164,11 @@ target_compile_options(hud-bytes PRIVATE -std=c23 -O2 -Wall -Wextra -Werror)
 # The Microsoft C library marks fopen deprecated in favour of its own fopen_s, which other platforms lack.
 target_compile_definitions(hud-bytes PRIVATE $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS>)
 set_target_properties(hud-bytes PROPERTIES OUTPUT_NAME bytes RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test-tools MSVC_RUNTIME_LIBRARY MultiThreaded)
+# The test helpers run on the build machine even when the build is for another architecture (macOS x64 built
+# on Apple silicon): they are not released, and under Rosetta each start of one costs several times as much.
+if(APPLE)
+  set_target_properties(fake-jj hud-bytes PROPERTIES OSX_ARCHITECTURES ${CMAKE_HOST_SYSTEM_PROCESSOR})
+endif()
 
 # The tests, each group a ctest test of its own, all run with CMake alone (no node, no upstream source), so a
 # build anywhere and CI run the same ones:
