@@ -151,11 +151,12 @@ cmake -S claude-hud-c -B <BuildDir> -G Ninja -DCMAKE_C_COMPILER=<Clang>
 cmake --build <BuildDir>
 ```
 
-The build runs the tests as well and fails when one fails. Besides Ninja's progress line for each test group,
+The build runs the tests as well and fails when one fails. Besides Ninja's progress line for each test,
 it prints one summary line, such as `tests: 427/427 passed`, or a `FAIL` line per failed check with where the
 output differs. `cmake --build <BuildDir> -- --quiet` drops Ninja's progress lines (Ninja 1.11 or later), so a
 passing build prints that summary line alone. To build without the tests, configure with `-DHUD_TEST_AFTER_BUILD=OFF`;
-`ctest --test-dir <BuildDir> --progress --output-on-failure --no-tests=error` runs them at any time.
+`ctest --test-dir <BuildDir> -j --progress --output-on-failure --no-tests=error` runs them at any time, `-j` side by
+side, one test per core (CMake 3.29 or later; earlier ones need `-j <Jobs>`).
 
 Copy the executable, unpacked or built (`<BuildDir>/release/claude-hud-c.exe`, `claude-hud-c` off Windows), to a
 directory that is not on `PATH`, such as `~/.local/tools/`, and point `statusLine` in the user-level

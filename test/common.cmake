@@ -10,6 +10,8 @@
 #
 # Defined by the caller: GROUP, BIN (the build directory), optionally STAMP (written once every check
 # of the group passed, so a build reruns only what changed) and RESULT (the counts, for the summary).
+# A group that ctest runs in parts, so that ctest -j spreads it, also gets SECTION, the one case this run
+# is for, and SECTIONS, all those the parts cover, comma-separated.
 foreach(v GROUP BIN)
   if(NOT DEFINED ${v})
     message(FATAL_ERROR "${CMAKE_CURRENT_LIST_FILE}: pass -D${v}=...")
@@ -64,6 +66,11 @@ endif()
 # Whether <Case> of this group is to run under HUD_TEST_ONLY. The entries that matched are kept, so
 # that hud_finish can report one that matched nothing.
 function(hud_selected case out)
+  set_property(GLOBAL APPEND PROPERTY hud_cases_seen "${case}")
+  if(DEFINED SECTION AND NOT case STREQUAL SECTION)
+    set(${out} FALSE PARENT_SCOPE)
+    return()
+  endif()
   set(sel TRUE)
   if(HUD_FILTERED)
     set(sel FALSE)
@@ -105,6 +112,16 @@ function(hud_check_ran)
   get_property(failed GLOBAL PROPERTY hud_failed)
   get_property(skipped GLOBAL PROPERTY hud_skipped)
   math(EXPR total "${passed} + ${failed}")
+  if(DEFINED SECTION)
+    string(REPLACE "," ";" parts "${SECTIONS}")
+    get_property(seen GLOBAL PROPERTY hud_cases_seen)
+    foreach(c IN LISTS seen)
+      if(NOT c IN_LIST parts)
+        hud_fail_group("${c} is run by no part of the group: "
+                       "configure again, or add it to the parts CMakeLists.txt lists")
+      endif()
+    endforeach()
+  endif()
   if(HUD_FILTERED)
     get_property(hit GLOBAL PROPERTY hud_only_hit)
     hud_known_groups(known)
@@ -113,7 +130,14 @@ function(hud_check_ran)
       if(NOT g IN_LIST known)
         hud_fail_group("HUD_TEST_ONLY entry ${o} names no group (groups: ${known})")
       elseif(g STREQUAL GROUP AND NOT o IN_LIST hit)
-        hud_fail_group("HUD_TEST_ONLY entry ${o} matches no case")
+        set(c "")
+        if(o MATCHES "/(.*)$")
+          set(c "${CMAKE_MATCH_1}")
+        endif()
+        # In a run for one part, an entry for another part is that part's to report.
+        if(NOT (DEFINED SECTION AND c IN_LIST parts AND NOT c STREQUAL SECTION))
+          hud_fail_group("HUD_TEST_ONLY entry ${o} matches no case")
+        endif()
       endif()
     endforeach()
     if(total EQUAL 0 AND skipped GREATER 0)

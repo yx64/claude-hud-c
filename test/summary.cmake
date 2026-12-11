@@ -1,7 +1,7 @@
-# The one line a build prints after its tests: the totals over all groups. It runs only once every
-# group has passed, so it does not list them; a failing group prints its own line. Each group's
-# driver has left its counts in <OutDir>/<Group>.result (common.cmake: hud_finish). Usage:
-#   cmake -DOUT=<OutDir> -DGROUPS=<Group>,<Group>,... [-DSTAMP=<File>] -P summary.cmake
+# The one line a build prints after its tests: the totals over all tests. It runs only once every
+# test has passed, so it does not list them; a failing one prints its own line. Each test's driver
+# has left its counts in <OutDir>/<Test>.result (common.cmake: hud_finish). Usage:
+#   cmake -DOUT=<OutDir> -DGROUPS=<Test>,<Test>,... [-DSTAMP=<File>] -P summary.cmake
 foreach(v OUT GROUPS)
   if(NOT DEFINED ${v})
     message(FATAL_ERROR "summary.cmake: pass -D${v}=...")

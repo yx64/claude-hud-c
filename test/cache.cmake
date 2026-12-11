@@ -4,7 +4,9 @@
 # Upstream is not needed: the case groups (run.cmake) hold the full parse to upstream, this group holds
 # resuming to the full parse. The claude-json section holds the reduced .claude.json kept under the same
 # directory (src/data.c) to a refresh without it in the same way. Usage:
-#   cmake -DGROUP=cache -DBIN=<BuildDir> [-DSTAMP=<File>] [-DRESULT=<File>] -P cache.cmake
+#   cmake -DGROUP=cache -DBIN=<BuildDir> [-DSECTION=<Section> -DSECTIONS=<Section>,...] [-DSTAMP=<File>]
+#         [-DRESULT=<File>] -P cache.cmake
+# SECTION runs that section alone (ctest runs each as a test of its own, see test/common.cmake).
 #
 # Sections, each a name for HUD_TEST_ONLY=cache/<Section>:
 #   lf crlf cr ls ps mixed  transcripts of cache/lines.jsonl ending their lines with \n, \r\n, \r,
