@@ -175,6 +175,7 @@ endfunction()
 # when the whole group passed, and a failing exit code when anything failed. A filtered run that ran
 # anything here prints its line too: no build summary follows it, as it leaves no stamp.
 function(hud_finish)
+  hud_env_check()
   hud_check_ran()
   foreach(k passed failed skipped warned)
     get_property(${k} GLOBAL PROPERTY hud_${k})
@@ -215,32 +216,83 @@ set(HUD_PATH0 "$ENV{PATH}")
 # still running after this is hung, and execute_process ends it and reports a timeout as its result.
 set(HUD_RUN_TIMEOUT 60)
 
-# Unsets every variable not kept, then sets the ones every refresh gets for the work directory <Dir>.
-function(hud_env_reset dir)
+# The names of the variables in the environment, the kept ones left out. Starts a process, so it runs
+# at the start of a group and at its end (hud_env_check), not per refresh.
+function(hud_env_names out)
   execute_process(COMMAND ${CMAKE_COMMAND} -E environment OUTPUT_VARIABLE all COMMAND_ERROR_IS_FATAL ANY)
   string(REGEX MATCHALL "(^|\n)[^=\n]+=" names "${all}")
+  set(r "")
   foreach(n IN LISTS names)
     string(REGEX REPLACE "^\n?(.*)=$" "\\1" n "${n}")
     string(TOUPPER "${n}" upper)
     if(NOT upper IN_LIST HUD_ENV_KEEP)
-      unset(ENV{${n}})
+      list(APPEND r "${n}")
     endif()
   endforeach()
+  set(${out} "${r}" PARENT_SCOPE)
+endfunction()
+# The caller's variables go at once. What a process still lists after that, the system adds to every
+# process it starts (macOS: __CF_USER_TEXT_ENCODING); the program gets it too, whatever the driver does.
+hud_env_names(_names)
+foreach(_n IN LISTS _names)
+  unset(ENV{${_n}})
+endforeach()
+hud_env_names(HUD_ENV_ADDED)
+# What the next hud_env_reset unsets: whatever was set through hud_setenv since the last one.
+set_property(GLOBAL PROPERTY hud_env_set "")
+
+# Sets a variable for the refreshes up to the next hud_env_reset, which unsets it. Every variable a
+# driver or a case sets goes through here; one set otherwise would leak into the cases after it.
+function(hud_setenv name value)
+  set(ENV{${name}} "${value}")
+  set_property(GLOBAL APPEND PROPERTY hud_env_set "${name}")
+endfunction()
+
+# Fails the group when a variable not kept is in the environment that hud_setenv did not set.
+function(hud_env_check)
+  hud_env_names(now)
+  get_property(set GLOBAL PROPERTY hud_env_set)
+  foreach(n IN LISTS now)
+    if(NOT n IN_LIST set AND NOT n IN_LIST HUD_ENV_ADDED)
+      hud_fail_group("${n} was set without hud_setenv, so a reset does not unset it")
+    endif()
+  endforeach()
+endfunction()
+
+# Unsets every variable not kept, then sets the ones every refresh gets for the work directory <Dir>.
+function(hud_env_reset dir)
+  get_property(names GLOBAL PROPERTY hud_env_set)
+  foreach(n IN LISTS names)
+    unset(ENV{${n}})
+  endforeach()
+  set_property(GLOBAL PROPERTY hud_env_set "")
   # GIT_CEILING_DIRECTORIES: a build directory inside a git checkout must not make the cwd a repository.
   foreach(pair "CLAUDE_CONFIG_DIR;${dir}/claude" "HOME;${dir}/home" "USERPROFILE;${dir}/home" "HUD_CACHE_DIR;${dir}/state"
                "GIT_CONFIG_GLOBAL;${dir}/home/.gitconfig" "GIT_CEILING_DIRECTORIES;${dir}")
     list(GET pair 0 k)
     list(GET pair 1 v)
     file(TO_NATIVE_PATH "${v}" v)
-    set(ENV{${k}} "${v}")
+    hud_setenv(${k} "${v}")
   endforeach()
-  set(ENV{HUD_FAKE_NOW_MS} ${HUD_NOW_MS})
-  set(ENV{HUD_FAKE_MEM} ${HUD_MEM})
-  set(ENV{GIT_CONFIG_NOSYSTEM} 1)
+  hud_setenv(HUD_FAKE_NOW_MS ${HUD_NOW_MS})
+  hud_setenv(HUD_FAKE_MEM ${HUD_MEM})
+  hud_setenv(GIT_CONFIG_NOSYSTEM 1)
   file(TO_NATIVE_PATH "${BIN}/fake-jj" jj)
   set(ENV{PATH} "${jj}${HUD_PATH_SEP}${HUD_PATH0}")
   file(MAKE_DIRECTORY ${dir}/claude ${dir}/home ${dir}/proj)
   file(TOUCH ${dir}/home/.gitconfig)
+endfunction()
+
+# Sets <Out> to whether two files differ in any byte. file(SHA256) reads the bytes as they are, where
+# file(READ) would drop what follows a NUL and, on Windows, turn \r\n into \n.
+function(hud_files_differ a b out)
+  file(SHA256 ${a} ha)
+  file(SHA256 ${b} hb)
+  if(ha STREQUAL hb)
+    set(${out} FALSE PARENT_SCOPE)
+  else()
+    set(${out} TRUE PARENT_SCOPE)
+  endif()
 endfunction()
 
 # ---- placeholders ----
@@ -313,15 +365,42 @@ if(NOT EXISTS ${HUD_BYTES})
   message(FATAL_ERROR "${CMAKE_CURRENT_LIST_FILE}: missing ${HUD_BYTES}; build first")
 endif()
 
-# Writes a case file into the work directory, byte for byte (test/bytes.c: subst), <Count> times if
-# given: a carriage return a checkout may have added is dropped (case files hold none of their own),
+# Operations for one bytes process, run in the order queued by hud_bytes_flush: a process per operation
+# would cost a case several process starts where one does. They go to bytes through a file, one argument
+# per line (test/bytes.c: @<File>): in a CMake list a value ending in a backslash, such as the path
+# separator on Windows, would swallow the separator after it.
+set_property(GLOBAL PROPERTY hud_bytes_queue "")
+set_property(GLOBAL PROPERTY hud_canon_queue "")
+function(hud_bytes_queue)
+  set(lines "+\n")
+  foreach(a IN LISTS ARGN)
+    string(APPEND lines "${a}\n")
+  endforeach()
+  set_property(GLOBAL APPEND_STRING PROPERTY hud_bytes_queue "${lines}")
+endfunction()
+
+# Runs the queued operations and sets <Out> to what they printed.
+function(hud_bytes_flush out)
+  get_property(q GLOBAL PROPERTY hud_bytes_queue)
+  set(o "")
+  if(NOT q STREQUAL "")
+    string(SUBSTRING "${q}" 2 -1 q)
+    set_property(GLOBAL PROPERTY hud_bytes_queue "")
+    file(WRITE ${HUD_RUN}/bytes-args.txt "${q}")
+    execute_process(COMMAND ${HUD_BYTES} @${HUD_RUN}/bytes-args.txt OUTPUT_VARIABLE o COMMAND_ERROR_IS_FATAL ANY)
+  endif()
+  set(${out} "${o}" PARENT_SCOPE)
+endfunction()
+
+# Queues writing a case file into the work directory, byte for byte (test/bytes.c: subst), <Count> times
+# if given: a carriage return a checkout may have added is dropped (case files hold none of their own),
 # then
 #   @REP:<N>:<Text>@   <Text> (no @ in it) N times
 #   @WORK@ @PROJ@ @CLAUDE@ @HOME@ @TRANSCRIPT@   the paths, escaped for a JSON string
 #   @SEP@              the path separator, escaped likewise
 #   @x<hh>@            the byte <hh> in lowercase hex, 01 to ff: a carriage return is @x0d@
 # Needs hud_placeholders in the caller's scope.
-function(hud_copy_subst src dst)
+function(hud_queue_subst src dst)
   set(count 1)
   if(ARGC GREATER 2)
     set(count ${ARGV2})
@@ -332,37 +411,78 @@ function(hud_copy_subst src dst)
   foreach(p WORK PROJ CLAUDE HOME TRANSCRIPT SEP)
     list(APPEND values "${p}=${HUD_JSON_${p}}")
   endforeach()
-  execute_process(COMMAND ${HUD_BYTES} subst ${src} ${dst} ${count} ${values} COMMAND_ERROR_IS_FATAL ANY)
+  hud_bytes_queue(subst ${src} ${dst} ${count} ${values})
+endfunction()
+
+# The same, written before it returns, together with whatever else was queued.
+function(hud_copy_subst src dst)
+  set(count 1)
+  if(ARGC GREATER 2)
+    set(count ${ARGV2})
+  endif()
+  hud_queue_subst(${src} ${dst} ${count})
+  hud_bytes_flush(_)
 endfunction()
 
 # ---- canonical form ----
 
-# Writes the canonical form of an output file to <Dst>, the form expected files hold: every carriage
-# return as @x0d@ (so a checkout that converts line ends cannot touch it) and the work directory as
-# @WORKURL@ (its file URL) or @WORK@, the latter also where it is written with forward slashes: on Windows
-# upstream joins the cwd's segments with / for pathLevels full, so @WORK@/proj stands on every platform and
-# one expected file holds. Sets <Problem> to why the output has no canonical form, or empty:
-# it holds a NUL, which the form cannot carry, or the work directory in a form not replaced. Needs
+# Queues writing the canonical form of an output file to <Dst>, the form expected files hold: every
+# carriage return as @x0d@ (so a checkout that converts line ends cannot touch it) and the work directory
+# as @WORKURL@ (its file URL) or @WORK@, the latter also where it is written with forward slashes: on
+# Windows upstream joins the cwd's segments with / for pathLevels full, so @WORK@/proj stands on every
+# platform and one expected file holds. hud_canon_flush names the output by <Label>. Needs
 # hud_placeholders in the caller's scope.
-function(hud_canon src dst problem)
+function(hud_queue_canon src dst label)
   get_filename_component(d "${dst}" DIRECTORY)
   file(MAKE_DIRECTORY "${d}")
-  execute_process(COMMAND ${HUD_BYTES} canon ${src} ${dst} "WORKURL=${HUD_URL_WORK}" "WORK=${HUD_JSON_WORK}" "WORK=${HUD_NATIVE_WORK}" "WORK=${HUD_SLASH_WORK}"
-                  RESULT_VARIABLE code ERROR_VARIABLE err)
-  set(p "")
-  if(code EQUAL 3)
-    set(p "holds a NUL byte")
-  elseif(NOT code EQUAL 0)
-    message(FATAL_ERROR "bytes canon ${src}: ${err}")
-  else()
-    file(READ "${dst}" t)
-    string(FIND "${t}" "${HUD_RUN_ID}" at)
-    if(at GREATER -1)
-      set(p "holds the work directory in a form the driver does not replace")
+  # canon writes nothing for a source holding a NUL, so a <Dst> left from an earlier step must not stand.
+  file(REMOVE "${dst}")
+  hud_bytes_queue(canon ${src} ${dst} "WORKURL=${HUD_URL_WORK}" "WORK=${HUD_JSON_WORK}" "WORK=${HUD_NATIVE_WORK}"
+                  "WORK=${HUD_SLASH_WORK}")
+  set_property(GLOBAL APPEND PROPERTY hud_canon_queue "${label}|${dst}")
+endfunction()
+
+# Writes what was queued and sets <Problem> to why the last output that has no canonical form has none,
+# after its label, or empty: it holds a NUL, which the form cannot carry, or the work directory in a form
+# not replaced.
+function(hud_canon_flush problem)
+  hud_bytes_flush(o)
+  get_property(q GLOBAL PROPERTY hud_canon_queue)
+  set_property(GLOBAL PROPERTY hud_canon_queue "")
+  set(r "")
+  foreach(e IN LISTS q)
+    string(REGEX MATCH "^([^|]*)\\|(.*)$" _ "${e}")
+    set(label "${CMAKE_MATCH_1}")
+    set(dst "${CMAKE_MATCH_2}")
+    set(p "")
+    if(NOT EXISTS "${dst}")
+      if(NOT o MATCHES "(^|\n)nul ")
+        message(FATAL_ERROR "bytes canon wrote no ${dst} and reported no NUL byte")
+      endif()
+      set(p "holds a NUL byte")
+    else()
+      file(READ "${dst}" t)
+      string(FIND "${t}" "${HUD_RUN_ID}" at)
+      if(at GREATER -1)
+        set(p "holds the work directory in a form the driver does not replace")
+      endif()
     endif()
-  endif()
+    if(p AND label)
+      set(r "${label} ${p}")
+    elseif(p)
+      set(r "${p}")
+    endif()
+  endforeach()
+  set(${problem} "${r}" PARENT_SCOPE)
+endfunction()
+
+# Writes the canonical form of one output file at once; see hud_queue_canon.
+function(hud_canon src dst problem)
+  hud_queue_canon(${src} ${dst} "")
+  hud_canon_flush(p)
   set(${problem} "${p}" PARENT_SCOPE)
 endfunction()
+
 # Shows a byte string on one line: escape as \e, tab as \t, newline as \n.
 function(hud_visible s out)
   string(ASCII 27 esc)

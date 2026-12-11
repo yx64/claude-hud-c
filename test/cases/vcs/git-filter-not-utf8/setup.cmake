@@ -1,11 +1,11 @@
 # A repository whose own config names a filter driver in bytes that are not UTF-8. Decoded, the name
 # cannot be given back to git in -c, so the driver could not be turned off: git must not run at all.
-set(ENV{GIT_AUTHOR_NAME} t)
-set(ENV{GIT_AUTHOR_EMAIL} t@t)
-set(ENV{GIT_COMMITTER_NAME} t)
-set(ENV{GIT_COMMITTER_EMAIL} t@t)
-set(ENV{GIT_AUTHOR_DATE} "2026-10-10T10:00:00Z")
-set(ENV{GIT_COMMITTER_DATE} "2026-10-10T10:00:00Z")
+hud_setenv(GIT_AUTHOR_NAME t)
+hud_setenv(GIT_AUTHOR_EMAIL t@t)
+hud_setenv(GIT_COMMITTER_NAME t)
+hud_setenv(GIT_COMMITTER_EMAIL t@t)
+hud_setenv(GIT_AUTHOR_DATE "2026-10-10T10:00:00Z")
+hud_setenv(GIT_COMMITTER_DATE "2026-10-10T10:00:00Z")
 function(git)
   execute_process(COMMAND git ${ARGN} WORKING_DIRECTORY ${HUD_DIR}/proj OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE code
                   TIMEOUT ${HUD_RUN_TIMEOUT})

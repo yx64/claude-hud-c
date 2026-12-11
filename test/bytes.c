@@ -5,8 +5,8 @@
 //       <Src> with every \r dropped (a checkout may have added them), then @REP:<N>:<Text>@ expanded,
 //       @<Name>@ replaced by <Value>, @x<hh>@ turned into that byte; written <Count> times to <Dst>
 //   bytes canon <Src> <Dst> [<Name>=<Value>]...
-//       <Src> with every \r written as @x0d@ and every <Value> as @<Name>@, in the order given; exit 3
-//       when it holds a NUL byte
+//       <Src> with every \r written as @x0d@ and every <Value> as @<Name>@, in the order given; when it
+//       holds a NUL byte, prints "nul <Src>" instead and writes nothing
 //   bytes join <Lines> <Dst> <Mode>
 //       the lines of <Lines> (\r dropped, empty lines skipped), each ended by the terminator of <Mode>:
 //       lf crlf cr ls (U+2028) ps (U+2029), or mixed for all five in turn. Prints a line per line
@@ -14,6 +14,11 @@
 //   bytes append <Src> <Dst> <From> <To>    appends bytes [<From>, <To>) of <Src> to <Dst>
 //   bytes splice <File> <At> <Text>         overwrites the bytes at <At> with <Text>, in place
 //   bytes cut <File> <Bytes>                keeps the first <Bytes> bytes, in place
+// Several operations may follow one another, separated by a lone +, and run in order: each process a test
+// starts costs milliseconds, more under emulation, so a step does its file work in one.
+//   bytes @<File>                           the arguments are the lines of <File> instead (\r dropped), so
+//       that a driver can pass them without CMake's list quoting, which takes a value ending in a backslash
+//       to escape the separator after it
 // Arguments and paths are UTF-8; every failure exits non-zero with a message on stderr.
 #include <stdio.h>
 #include <stdlib.h>
@@ -150,8 +155,8 @@ static int subst(int argc, char **argv) {
 static int canon(int argc, char **argv) {
     Buf b = slurp(argv[2]);
     if (memchr(b.p, 0, b.n)) {
-        fprintf(stderr, "holds a NUL byte\n");
-        return 3;
+        printf("nul %s\n", argv[2]);
+        return 0;
     }
     Buf cur = {0};
     for (size_t i = 0; i < b.n; i++) {
@@ -234,7 +239,7 @@ static int cut(char **argv) {
     return 0;
 }
 
-static int run(int argc, char **argv) {
+static int run_one(int argc, char **argv) {
     const char *m = argc > 1 ? argv[1] : "";
     if (!strcmp(m, "subst") && argc >= 5) return subst(argc, argv);
     if (!strcmp(m, "canon") && argc >= 4) return canon(argc, argv);
@@ -242,8 +247,42 @@ static int run(int argc, char **argv) {
     if (!strcmp(m, "append") && argc == 6) return append(argv);
     if (!strcmp(m, "splice") && argc == 5) return splice(argv);
     if (!strcmp(m, "cut") && argc == 4) return cut(argv);
-    fputs("usage: bytes subst|canon|join|append|splice|cut ... (see test/bytes.c)\n", stderr);
+    fputs("usage: bytes subst|canon|join|append|splice|cut ... [+ <Operation> ...] (see test/bytes.c)\n", stderr);
     return 2;
+}
+
+static int run_all(int argc, char **argv);
+
+static int run(int argc, char **argv) {
+    if (argc != 2 || argv[1][0] != '@') return run_all(argc, argv);
+    Buf b = drop_cr(slurp(argv[1] + 1));
+    put(&b, "", 1);
+    int n = 1;
+    for (size_t i = 0; i + 1 < b.n; i++) n += b.p[i] == '\n';
+    char **args = malloc(((size_t)n + 1) * sizeof *args);
+    int k = 0;
+    args[k++] = argv[0];
+    for (char *line = b.p; *line;) {
+        char *nl = strchr(line, '\n');
+        if (!nl) fail("no newline after the last argument in", argv[1] + 1);
+        *nl = 0;
+        args[k++] = line;
+        line = nl + 1;
+    }
+    args[k] = nullptr;
+    return run_all(k, args);
+}
+
+// Each operation sees an argv of its own: the one slot before its name, then its arguments up to the next +.
+static int run_all(int argc, char **argv) {
+    for (int at = 1;;) {
+        int end = at;
+        while (end < argc && strcmp(argv[end], "+")) end++;
+        int r = run_one(end - at + 1, argv + at - 1);
+        if (r) return r;
+        if (end == argc) return 0;
+        at = end + 1;
+    }
 }
 
 #if defined(_WIN32)
