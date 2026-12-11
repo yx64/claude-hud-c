@@ -99,9 +99,9 @@ jobs:
           echo "HUD_CC=$llvm/clang" >> "$GITHUB_ENV"
 
       # The tests run in a step of their own (below) rather than as part of the build, so a failure shows
-      # which of the two it was.
+      # which of the two it was. The build without parse state is for the tests with a process per refresh alone.
       - name: Configure
-        run: cmake -S . -B build -G Ninja "-DCMAKE_C_COMPILER=${{ env.HUD_CC }}" -DHUD_TEST_AFTER_BUILD=OFF ${{ matrix.cmake }}
+        run: cmake -S . -B build -G Ninja "-DCMAKE_C_COMPILER=${{ env.HUD_CC }}" -DHUD_TEST_AFTER_BUILD=OFF "-DHUD_TEST_NOSTATE=${{ matrix.process && 'ON' || 'OFF' }}" ${{ matrix.cmake }}
 
       - name: Build
         run: cmake --build build

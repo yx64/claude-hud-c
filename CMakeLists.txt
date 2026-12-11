@@ -4,7 +4,8 @@
 #   ctest --test-dir <BuildDir>               runs them on their own
 # Outputs in <BuildDir>, with .exe on Windows; <ProjectName> is the project's name, see the targets at the end:
 # release/<ProjectName> (install this one), trace/<ProjectName> (not built by default), <ProjectName>-test,
-# <ProjectName>-test-nostate and <ProjectName>-runner (for test/), fake-jj/jj and test-tools/bytes (test helpers).
+# <ProjectName>-test-nostate (unless HUD_TEST_NOSTATE is off, see below) and <ProjectName>-runner (for test/),
+# fake-jj/jj and test-tools/bytes (test helpers).
 # Windows, Linux and macOS; the platform layer is chosen below.
 cmake_minimum_required(VERSION 3.28)
 # CMake's Windows support for clang insists on a resource compiler although nothing here uses one; take LLVM's,
@@ -155,7 +156,15 @@ hud_executable(claude-hud-c claude-hud-c ${CMAKE_CURRENT_BINARY_DIR}/release)
 hud_executable(claude-hud-c-trace claude-hud-c ${CMAKE_CURRENT_BINARY_DIR}/trace HUD_C_TRACE)
 set_target_properties(claude-hud-c-trace PROPERTIES EXCLUDE_FROM_ALL TRUE)
 hud_executable(claude-hud-c-test claude-hud-c-test ${CMAKE_CURRENT_BINARY_DIR} HUD_C_TEST)
-hud_executable(claude-hud-c-test-nostate claude-hud-c-test-nostate ${CMAKE_CURRENT_BINARY_DIR} HUD_C_TEST HUD_C_NO_TRANSCRIPT_STATE)
+# HUD_TEST_NOSTATE: only the tests with a process per refresh (HUD_TEST_PROCESS=1) run that build; the runner
+# has a switch of its own for it. Off, a build that never runs them skips one link.
+option(HUD_TEST_NOSTATE "Build the test build without parse state" ON)
+set(HUD_NOSTATE_TARGET "")
+if(HUD_TEST_NOSTATE)
+  hud_executable(claude-hud-c-test-nostate claude-hud-c-test-nostate ${CMAKE_CURRENT_BINARY_DIR} HUD_C_TEST
+                 HUD_C_NO_TRANSCRIPT_STATE)
+  set(HUD_NOSTATE_TARGET claude-hud-c-test-nostate)
+endif()
 # The test runner (test/runner.c): the test build running a group's refreshes in one process.
 hud_executable(claude-hud-c-runner claude-hud-c-runner ${CMAKE_CURRENT_BINARY_DIR} HUD_C_TEST HUD_C_RUNNER)
 target_sources(claude-hud-c-runner PRIVATE test/runner.c)
@@ -263,12 +272,12 @@ foreach(s IN LISTS HUD_CACHE_SECTIONS)
   list(APPEND HUD_TEST_RUNS cache-${s})
   set(HUD_TEST_SCRIPT_cache-${s} test/cache.cmake)
   set(HUD_TEST_ARGS_cache-${s} -DGROUP=cache -DSECTION=${s} -DSECTIONS=${sections})
-  set(HUD_TEST_DEPS_cache-${s} claude-hud-c-test claude-hud-c-test-nostate claude-hud-c-runner hud-bytes
+  set(HUD_TEST_DEPS_cache-${s} claude-hud-c-test ${HUD_NOSTATE_TARGET} claude-hud-c-runner hud-bytes
       test/cache/lines.jsonl test/cache/config.json)
 endforeach()
 list(APPEND HUD_TEST_RUNS smoke)
 set(HUD_TEST_SCRIPT_smoke cmake/Smoke.cmake)
-set(HUD_TEST_DEPS_smoke claude-hud-c claude-hud-c-test claude-hud-c-test-nostate claude-hud-c-runner hud-bytes)
+set(HUD_TEST_DEPS_smoke claude-hud-c claude-hud-c-test ${HUD_NOSTATE_TARGET} claude-hud-c-runner hud-bytes)
 
 # HUD_TEST_AFTER_BUILD: every build also runs the tests whose inputs changed, and fails when one fails. Each
 # test leaves a stamp once all its checks passed; one that failed, or ran filtered by HUD_TEST_ONLY, leaves

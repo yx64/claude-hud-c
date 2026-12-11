@@ -1,6 +1,7 @@
 # The saved parse state (src/transcript-state.c): a refresh that resumes from it must print exactly
 # what a full parse prints. At every step the test build, resuming, is compared with the test build
-# compiled without parse state (HUD_C_NO_TRANSCRIPT_STATE), which parses from the start each time.
+# compiled without parse state (HUD_C_NO_TRANSCRIPT_STATE), which parses from the start each time; in the
+# test runner, with its switch that stands in for that build.
 # Upstream is not needed: the case groups (run.cmake) hold the full parse to upstream, this group holds
 # resuming to the full parse. The claude-json section holds the reduced .claude.json kept under the same
 # directory (src/data.c) to a refresh without it in the same way. Usage:
