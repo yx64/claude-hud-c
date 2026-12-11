@@ -31,11 +31,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: windows-x64, runner: windows-2025 }
           # process: these also run the tests with a process per refresh, one job per platform layer of the test
-          # runner (src/os-posix.c, src/os-win32.c). The arm64 ones finish sooner: a run lasts as long as its
-          # slowest job.
-          - { name: windows-arm64, runner: windows-11-arm, process: true }
+          # runner (src/os-posix.c, src/os-win32.c): of each layer's two, the one that ends sooner with them, as a
+          # run lasts as long as its slowest job.
+          - { name: windows-x64, runner: windows-2025, process: true }
+          - { name: windows-arm64, runner: windows-11-arm }
           - { name: linux-x64, runner: ubuntu-26.04 }
           - { name: linux-arm64, runner: ubuntu-26.04-arm, process: true }
           # macOS x64 is cross-built on Apple silicon: Homebrew builds no new bottles for Intel Macs, so on an Intel
