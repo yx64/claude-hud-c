@@ -121,7 +121,7 @@ earlier build wrote and replaces them as it goes.
 ## Platforms
 
 Windows, Linux and macOS, each on x64 and arm64. CI builds all six and runs the tests on each, on a machine of that
-architecture.
+architecture, except macOS x64: it is built on Apple silicon and tested there under Rosetta 2.
 
 - **Windows**: the primary platform, Windows 10 or later. No C runtime is linked; the executable imports from
   `KERNEL32.dll` only.
