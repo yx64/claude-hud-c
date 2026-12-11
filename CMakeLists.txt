@@ -201,8 +201,8 @@ if(APPLE)
   set_target_properties(fake-jj hud-bytes PROPERTIES OSX_ARCHITECTURES ${CMAKE_HOST_SYSTEM_PROCESSOR})
 endif()
 
-# The tests, each group a ctest test of its own (the cache group one per section), all run with CMake alone
-# (no node, no upstream source), so a build anywhere and CI run the same ones:
+# The tests, each group a ctest test of its own (the cache group one per section, vcs one per case), all run
+# with CMake alone (no node, no upstream source), so a build anywhere and CI run the same ones:
 #   <Group>  each directory under test/cases: the test build against upstream's recorded output (test/run.cmake)
 #   cache    resuming from the saved parse state against a full parse (test/cache.cmake), as cache-<Section>
 #   smoke    one refresh with a fixed config at the real clock: the release build must agree with the test build.
@@ -218,12 +218,35 @@ list(SORT HUD_TEST_GROUPS)
 file(GLOB HUD_TEST_SHARED LIST_DIRECTORIES false CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/cases/*)
 set(HUD_TEST_OUT ${CMAKE_CURRENT_BINARY_DIR}/test-output)
 set(HUD_TEST_RUNS "")
+# The vcs group runs as one test per case: each case sets up a repository with a dozen git processes, so the
+# group would take longer than any other, and ctest -j could not spread it.
+set(HUD_TEST_GROUPS_BY_CASE vcs)
 foreach(group IN LISTS HUD_TEST_GROUPS)
   if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/cases/${group})
     file(GLOB_RECURSE inputs CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/cases/${group}/*)
-    list(APPEND HUD_TEST_RUNS ${group})
-    set(HUD_TEST_SCRIPT_${group} test/run.cmake)
-    set(HUD_TEST_DEPS_${group} claude-hud-c-test claude-hud-c-runner fake-jj hud-bytes ${HUD_TEST_SHARED} ${inputs})
+    set(deps claude-hud-c-test claude-hud-c-runner fake-jj hud-bytes ${HUD_TEST_SHARED} ${inputs})
+    if(group IN_LIST HUD_TEST_GROUPS_BY_CASE)
+      file(GLOB entries LIST_DIRECTORIES true RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/test/cases/${group} CONFIGURE_DEPENDS
+           ${CMAKE_CURRENT_SOURCE_DIR}/test/cases/${group}/*)
+      set(cases "")
+      foreach(e IN LISTS entries)
+        if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test/cases/${group}/${e})
+          list(APPEND cases ${e})
+        endif()
+      endforeach()
+      list(SORT cases)
+      list(JOIN cases "," all)
+      foreach(c IN LISTS cases)
+        list(APPEND HUD_TEST_RUNS ${group}-${c})
+        set(HUD_TEST_SCRIPT_${group}-${c} test/run.cmake)
+        set(HUD_TEST_ARGS_${group}-${c} -DGROUP=${group} -DSECTION=${c} -DSECTIONS=${all})
+        set(HUD_TEST_DEPS_${group}-${c} ${deps})
+      endforeach()
+    else()
+      list(APPEND HUD_TEST_RUNS ${group})
+      set(HUD_TEST_SCRIPT_${group} test/run.cmake)
+      set(HUD_TEST_DEPS_${group} ${deps})
+    endif()
   endif()
 endforeach()
 # The cache group runs as one test per section: as a whole it takes as long as all other groups together,
